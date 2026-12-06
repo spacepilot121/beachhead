@@ -512,7 +512,7 @@ function ui(){
     if(t.ammo)$('seldesc').textContent+=' '+(d.combatKills||0)+' kills. '+(d.stars>=5?'Maximum veterancy.':'Next star at '+((Math.floor((d.combatKills||0)/10)+1)*10)+' kills.');
     if(t.ammo)$('seldesc').textContent+=' Range '+(d.minRange?d.minRange+' to ':'')+Math.round(d.range)+'. Arc '+Math.round(effectiveArc(d)*180/Math.PI)+' degrees.'+(d.type==='aa'?' Air targets only.':d.type==='sniper'?' Infantry and shoreline boats. Acquiring '+Math.round(d.aimTime/types.sniper.acquireTime*100)+'%.':d.type==='arty'?' Sea targets only. Explosive splash.':'');
     if(d.constructing){const arrived=s.builders.filter(worker=>worker.siteId===d.id&&worker.mode==='working').length;$('selname').textContent=t.name+' / UNDER CONSTRUCTION';$('seldesc').textContent=Math.round(d.buildProgress*100)+'% complete. '+arrived+' of '+d.crewCount+' crew on site. '+(arrived?'Building in progress.':'Crew running from the rear line.')}
-    $('upgrade').textContent=d.level>=4?'MAXIMUM LEVEL':'UPGRADE / '+upgradeCost(d);$('upgrade').disabled=d.constructing||!canBuild()||d.level>=4||s.money<upgradeCost(d);
+    $('upgrade').textContent=emergencyTool(d.type)?'UPGRADE IN TECH TREE':d.level>=4?'MAXIMUM LEVEL':'UPGRADE / '+upgradeCost(d);$('upgrade').disabled=emergencyTool(d.type)||d.constructing||!canBuild()||d.level>=4||s.money<upgradeCost(d);
     $('repair').textContent='REPAIR / '+repairCost(d);$('repair').disabled=d.constructing||!canBuild()||d.hp>=d.maxHp||s.money<repairCost(d)||d.type==='mine';
     $('sell').textContent=(d.constructing?'CANCEL BUILD / ':'RECOVER / ')+Math.floor(d.invested*.6);$('sell').disabled=!canBuild();
     const hold=s.supplyHold?.defence===d?s.supplyHold:null;
@@ -706,7 +706,7 @@ function rotate(v){
 }
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{setTool(b.dataset.tool);ui()});
 $('upgrade').onclick=()=>{
-  const d=state.selected;if(!d||d.hp<=0||d.constructing||!canBuild()||d.level>=4||state.paused)return;
+  const d=state.selected;if(!d||emergencyTool(d.type)||d.hp<=0||d.constructing||!canBuild()||d.level>=4||state.paused)return;
   const cost=upgradeCost(d);if(state.money<cost)return;state.money-=cost;d.invested+=cost;d.level++;
   d.maxHp=Math.round(d.maxHp*1.35);d.hp=d.maxHp;d.damage*=1.45;d.rate*=.85;d.range+=24;d.charges+=2;
   if(d.maxAmmo){d.maxAmmo=Math.round(d.maxAmmo*1.2);d.ammo=d.maxAmmo;d.reloadLeft=0}
