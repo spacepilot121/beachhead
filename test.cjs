@@ -219,7 +219,7 @@ assert.equal(game.state.shots.at(-1).rank,5);assert.notEqual(run('tracerColor(5)
 
 // Artillery splash damage retains source attribution and cannot credit the same casualty twice.
 reset();game.state.tool='arty';readyBuild(480,690);isolate();const artilleryVeteran=game.state.structures[0];
-game.state.enemies=Array.from({length:10},()=>{const e=soldier(480,400);e.hp=1;e.speed=0;return e});
+game.state.enemies=Array.from({length:10},()=>{const e=soldier(480,run('shoreY(480)-45'));e.hp=1;e.speed=0;return e});
 run('shoot(state.structures[0],state.enemies[0])');assert.equal(game.state.shells[0].sourceId,artilleryVeteran.id);
 game.step(2);assert.equal(artilleryVeteran.combatKills,10);assert.equal(artilleryVeteran.stars,1);run('draw()');
 
@@ -229,11 +229,11 @@ function eligible(d,e){game.state.enemies=[e];return run('targetable(state.struc
 reset();readyBuild(480,690);let weapon=game.state.structures[0];
 assert.ok(eligible(weapon,contact(weapon,180,70)));assert.ok(!eligible(weapon,contact(weapon,280,0)));assert.ok(!eligible(weapon,contact(weapon,180,85)));
 reset();game.state.tool='arty';readyBuild(480,690);weapon=game.state.structures[0];
-assert.ok(!eligible(weapon,contact(weapon,150)));assert.ok(eligible(weapon,contact(weapon,300,18)));assert.ok(!eligible(weapon,contact(weapon,300,30)));assert.ok(eligible(weapon,contact(weapon,1500)));assert.ok(!eligible(weapon,contact(weapon,1750)));
+assert.ok(!eligible(weapon,contact(weapon,150)));assert.ok(eligible(weapon,contact(weapon,900,18)));assert.ok(!eligible(weapon,contact(weapon,900,30)));assert.ok(eligible(weapon,contact(weapon,1500)));assert.ok(!eligible(weapon,contact(weapon,1750)));
 game.state.enemies=[contact(weapon,100)];const artilleryAmmo=weapon.ammo;assert.equal(run('shoot(state.structures[0],state.enemies[0])'),false);assert.equal(weapon.ammo,artilleryAmmo);assert.equal(game.state.shells.length,0);game.state.selected=weapon;run('draw()');
 reset();game.state.wave=5;game.state.tool='aa';readyBuild(480,690);weapon=game.state.structures[0];
 assert.ok(eligible(weapon,contact(weapon,750,100,'gunship')));assert.ok(eligible(weapon,contact(weapon,790,-100,'plane')));assert.ok(!eligible(weapon,contact(weapon,200,0,'rifle')));assert.ok(!eligible(weapon,contact(weapon,300,0,'boat')));
-reset();game.state.tool='sniper';readyBuild(480,690);weapon=game.state.structures[0];assert.ok(eligible(weapon,contact(weapon,450,75)));assert.ok(!eligible(weapon,contact(weapon,550)));assert.ok(!eligible(weapon,contact(weapon,450,90)));
+reset();game.state.tool='sniper';readyBuild(480,690);weapon=game.state.structures[0];assert.ok(eligible(weapon,contact(weapon,450,75)));assert.ok(!eligible(weapon,contact(weapon,750)));assert.ok(!eligible(weapon,contact(weapon,450,90)));
 
 // Changing or losing a sniper target resets acquisition before it can fire.
 isolate();const firstAim=soldier(480,400),secondAim=soldier(500,400);firstAim.speed=0;secondAim.speed=0;game.state.enemies=[firstAim];
@@ -243,7 +243,7 @@ game.step(.8);assert.ok(secondAim.hp<10000);secondAim.x=1200;game.step(.1);asser
 
 // Artillery shells hurt a cluster rather than only their selected target.
 reset();game.state.tool='arty';readyBuild(480,690);isolate();weapon=game.state.structures[0];weapon.cool=100;
-const cluster=[soldier(480,400),soldier(525,400),soldier(620,400)];for(const e of cluster){e.hp=30;e.maxHp=30;e.speed=0;e.cool=100}game.state.enemies=cluster;
+const clusterY=run('shoreY(480)-60');const cluster=[soldier(480,clusterY),soldier(525,clusterY),soldier(620,clusterY)];for(const e of cluster){e.hp=30;e.maxHp=30;e.speed=0;e.cool=100}game.state.enemies=cluster;
 run('shoot(state.structures[0],state.enemies[0])');assert.equal(game.state.shells[0].r,74);game.step(1);
 assert.ok(cluster[0].hp<=0);assert.ok(cluster[1].hp<=0);assert.equal(cluster[2].hp,30);assert.equal(weapon.combatKills,2);
 

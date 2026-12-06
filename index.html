@@ -276,7 +276,7 @@ const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const types={
   mg:{name:'Machine gun pillbox',cost:150,hp:240,range:230,rate:.105,damage:12,arc:Math.PI*150/180,ammo:96,reload:1.7,heat:2.4,cooling:9,traverse:3},
-  sniper:{name:'Sniper nest',cost:180,hp:110,range:500,rate:1.65,damage:70,arc:Math.PI*160/180,ammo:16,reload:1.4,heat:8,cooling:8,traverse:2.8,acquireTime:1.2},
+  sniper:{name:'Sniper nest',cost:180,hp:110,range:700,rate:1.65,damage:70,arc:Math.PI*160/180,ammo:16,reload:1.4,heat:8,cooling:8,traverse:2.8,acquireTime:1.2},
   wall:{name:'Concrete wall',cost:40,hp:360,range:0},
   tent:{name:'Troop tent',cost:200,hp:200,range:0},
   mine:{name:'Minefield',cost:55,hp:1,range:36},
@@ -484,7 +484,7 @@ function ui(){
     const t=types[d.type];$('selname').textContent=t.name+' / L'+d.level+(d.stars?' / '+'\u2605'.repeat(d.stars):'');
     $('seldesc').textContent=d.type==='mine'?d.charges+' explosive charges remaining.':Math.ceil(d.hp)+' / '+d.maxHp+' integrity. '+(t.ammo?'Ammo '+d.ammo+'/'+d.maxAmmo+'. Heat '+Math.round(d.heat)+'%. Fire rate '+Math.round((.35+.65*healthFactor(d))*100)+'%. '+(d.overheated?'OVERHEATED. Cooling. ':d.reloadLeft>0?'RESUPPLYING. ':''):d.type==='trap'?'Forces vehicles to divert or destroy the barrier.':'Blocks troops and absorbs fire.');
     if(t.ammo)$('seldesc').textContent+=' '+(d.combatKills||0)+' kills. '+(d.stars>=5?'Maximum veterancy.':'Next star at '+((Math.floor((d.combatKills||0)/10)+1)*10)+' kills.');
-    if(t.ammo)$('seldesc').textContent+=' Range '+(d.minRange?d.minRange+' to ':'')+Math.round(d.range)+'. Arc '+Math.round(effectiveArc(d)*180/Math.PI)+' degrees.'+(d.type==='aa'?' Air targets only.':d.type==='sniper'?' Acquiring '+Math.round(d.aimTime/types.sniper.acquireTime*100)+'%.':d.type==='arty'?' Explosive splash.':'');
+    if(t.ammo)$('seldesc').textContent+=' Range '+(d.minRange?d.minRange+' to ':'')+Math.round(d.range)+'. Arc '+Math.round(effectiveArc(d)*180/Math.PI)+' degrees.'+(d.type==='aa'?' Air targets only.':d.type==='sniper'?' Infantry and shoreline boats. Acquiring '+Math.round(d.aimTime/types.sniper.acquireTime*100)+'%.':d.type==='arty'?' Sea targets only. Explosive splash.':'');
     if(d.constructing){const arrived=s.builders.filter(worker=>worker.siteId===d.id&&worker.mode==='working').length;$('selname').textContent=t.name+' / UNDER CONSTRUCTION';$('seldesc').textContent=Math.round(d.buildProgress*100)+'% complete. '+arrived+' of '+d.crewCount+' crew on site. '+(arrived?'Building in progress.':'Crew running from the rear line.')}
     $('upgrade').textContent=d.level>=4?'MAXIMUM LEVEL':'UPGRADE / '+upgradeCost(d);$('upgrade').disabled=d.constructing||!canBuild()||d.level>=4||s.money<upgradeCost(d);
     $('repair').textContent='REPAIR / '+repairCost(d);$('repair').disabled=d.constructing||!canBuild()||d.hp>=d.maxHp||s.money<repairCost(d)||d.type==='mine';
@@ -549,7 +549,7 @@ function setTool(tool){
   state.tool=tool;state.selected=null;
   if(types[tool]?.ammo)state.angle=-Math.PI/2;
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
-  message({mg:'Click the grass to place a pillbox.',sniper:'Place a sniper knoll on the grass. Wide arc, deliberate aim, precise single shots.',wall:'Place barriers on the lower beach.',mine:'Place mines on the sand. Three charges per field.',trap:'Place steel tank traps on the beach. Vehicles must divert around them.',arty:'Long range coastal bombardment. Narrow arc, explosive splash and a close range blind zone.',aa:'Long range air defence. Wide arc; aircraft and descending parachutists only.',tent:'Place a troop tent on the grass.',select:'Click a gun to select and resupply it.'}[tool]);
+  message({mg:'Click the grass to place a pillbox.',sniper:'Place a sniper knoll on the grass. Infantry and shoreline boats. Wide arc and deliberate aim.',wall:'Place barriers on the lower beach.',mine:'Place mines on the sand. Three charges per field.',trap:'Place steel tank traps on the beach. Vehicles must divert around them.',arty:'Long range coastal bombardment. Sea targets only. Narrow arc, explosive splash and a close range blind zone.',aa:'Long range air defence. Wide arc; aircraft and descending parachutists only.',tent:'Place a troop tent on the grass.',select:'Click a gun to select and resupply it.'}[tool]);
 }
 function place(x,y){
   const s=state,type=s.tool,t=types[type];if(!canBuild()||s.paused||!t)return;
@@ -750,16 +750,16 @@ function sinkBoat(b,source=null){
   if(!b.disembarked){state.money+=12;state.kills+=b.remaining;creditKills(source,b.remaining);b.remaining=0;b.disembarked=true}
 }
 function damageBoat(b,amount,source=null){if(b.sunk)return;b.hp-=amount;b.damaged=true;if(b.naval&&amount>0)b.smokeUntil=Math.max(b.smokeUntil||0,state.t+4);if(b.hp<=0)sinkBoat(b,source)}
-function explosion(x,y,r,damage,owner='player',sourceId=null){
+function explosion(x,y,r,damage,owner='player',sourceId=null,seaOnly=false){
   const source=sourceId===null?null:state.structures.find(d=>d.id===sourceId);
   state.shake=Math.min(9,state.shake+r*.08);state.flash=.06;
   if(isWater(x,y))splash(x,y,r);else{const size=rand(.65,1.6);particle(x,y,'fire',Math.round(28*size));particle(x,y,'spark',Math.round(24*size));particle(x,y,'smoke',Math.round(16*size));crater(x,y,r*.35*size);if(Math.random()<.48)lingeringFire(x,y,size);bang(true)}
-  if(owner!=='enemy')for(const e of state.enemies){const d=dist(e,{x,y});if(d<r&&(owner!=='crash'||!airTarget(e)))hurt(e,damage*(1-d/r*.55),source)}
+  if(owner!=='enemy')for(const e of state.enemies){const d=dist(e,{x,y});if(d<r&&(!seaOnly||isWater(e.x,e.y)&&!airTarget(e))&&(owner!=='crash'||!airTarget(e)))hurt(e,damage*(1-d/r*.55),source)}
   if(owner==='enemy'||owner==='crash')for(const d of defenceTargets())if(d.type!=='mine'&&dist(d,{x,y})<r+15)d.hp-=damage*(1-dist(d,{x,y})/(r+30)*.5)*(owner==='enemy'?blastProtection(d):1);
   if(owner==='crash')for(const crew of state.supportCrews)if(dist(crew,{x,y})<r)fallenCrew(crew);
-  for(const b of state.boats){const distance=dist(b.naval?closestHullPoint(b,{x,y}):b,{x,y});if(!b.sunk&&distance<r+24)damageBoat(b,damage*(1-clamp(distance/(r+24),0,.8)),source)}
-  for(const cover of state.fieldworks)if(cover.hp>0&&dist(cover,{x,y})<r+20)damageCover(cover,damage*.85);
-  for(const e of state.enemies)if(e.kind!=='gunship'&&dist(e,{x,y})<r+75)e.suppressedUntil=state.t+2;
+  for(const b of state.boats){const point=b.naval?closestHullPoint(b,{x,y}):b,distance=dist(point,{x,y});if(!b.sunk&&(!seaOnly||isWater(point.x,point.y))&&distance<r+24)damageBoat(b,damage*(1-clamp(distance/(r+24),0,.8)),source)}
+  if(!seaOnly)for(const cover of state.fieldworks)if(cover.hp>0&&dist(cover,{x,y})<r+20)damageCover(cover,damage*.85);
+  for(const e of state.enemies)if(e.kind!=='gunship'&&(!seaOnly||isWater(e.x,e.y)&&!airTarget(e))&&dist(e,{x,y})<r+75)e.suppressedUntil=state.t+2;
 }
 function hurt(e,amount,source=null){
   if(e.kind==='boat'){damageBoat(e,amount,source);return}if(e.hp<=0||e.crashing)return;
@@ -1128,19 +1128,29 @@ function infantryFire(e,target){
   particle(x,y,'spark',3);particle(tx,ty,'dust',3);particle(tx,ty,'spark',2);bang();
   e.cool=(e.kind==='commando'?.46:e.kind==='shock'?.5:e.kind==='heavy'?.6:1.25)*(e.wounded?1.7:1);
 }
-function airTarget(e){return e.kind==='gunship'||e.kind==='plane'||!!e.airborne}
+function airTarget(e){return !!e.airborne||e.kind==='gunship'&&(e.altitude??1)>0&&e.flightMode!=='landed'||e.kind==='plane'&&!e.onDeck&&(e.altitude??1)>0}
+function weaponTargetAllowed(d,e){
+  const air=airTarget(e),point=targetPoint(d,e);
+  if(d.type==='aa')return air;
+  if(air)return false;
+  if(d.type==='arty')return isWater(point.x,point.y);
+  if(d.type==='sniper')return e.kind==='boat'?Math.abs(point.y-shoreY(point.x))<=140:!['tank','bike','gunship','plane'].includes(e.kind);
+  return true;
+}
 function targetable(d,e){
-  const point=targetPoint(d,e),range=dist(d,point),air=airTarget(e);
-  return !d.constructing&&e.hp>0&&!e.sunk&&!e.crashing&&!(e.kind==='boat'&&(e.unloaded||d.type==='sniper'))&&range>=(d.minRange||0)&&range<=d.range&&Math.abs(angleDiff(Math.atan2(point.y-d.y,point.x-d.x),d.angle))<=effectiveArc(d)/2&&(d.type==='aa'?air:!air);
+  const point=targetPoint(d,e),range=dist(d,point);
+  return !d.constructing&&e.hp>0&&!e.sunk&&!e.crashing&&!(e.kind==='boat'&&e.unloaded&&d.type!=='sniper')&&range>=(d.minRange||0)&&range<=d.range&&Math.abs(angleDiff(Math.atan2(point.y-d.y,point.x-d.x),d.angle))<=effectiveArc(d)/2&&weaponTargetAllowed(d,e);
 }
 function shoot(d,e){
   const aim=targetPoint(d,e);
+  if(!weaponTargetAllowed(d,e))return false;
   if(d.constructing||d.ammo<=0||d.reloadLeft>0||d.overheated||state.supplyHold?.defence===d||dist(d,aim)<(d.minRange||0))return false;
   d.ammo--;d.heat=Math.min(105,d.heat+types[d.type].heat);if(d.heat>=100){d.overheated=true;message('Gun overheated. It will resume after cooling. Resupply does not remove heat.')}
   const muzzle=gunMuzzle(d),x=muzzle.x,y=muzzle.y;d.flash=.09*state.speed;particle(x,y,'spark',4);
   const shotDamage=d.damage*(d.type==='mg'&&researchRank('crossfire')&&state.structures.some(other=>other!==d&&other.hp>0&&other.ammo>0&&!other.overheated&&other.reloadLeft<=0&&other.type==='mg'&&!other.constructing&&targetable(other,e))?1.2:1);
   if(d.type==='arty'){
-    state.shells.push({x,y,sx:x,sy:y,tx:aim.x+rand(-20,20),ty:aim.y+rand(-12,20),t:0,duration:.85,damage:d.damage,r:types.arty.splash*(researchRank('cluster_shells')?1.35:1),owner:'player',sourceId:d.id,rank:d.stars||0});bang(true);
+    const tx=aim.x+rand(-20,20),ty=Math.min(aim.y+rand(-12,20),shoreY(tx)-8);
+    state.shells.push({x,y,sx:x,sy:y,tx,ty,t:0,duration:.85,damage:d.damage,r:types.arty.splash*(researchRank('cluster_shells')?1.35:1),owner:'player',sourceId:d.id,rank:d.stars||0,seaOnly:true});bang(true);
   }else{
     const cover=e.kind==='boat'||airTarget(e)?null:coverBetween(d,e);
     const tx=cover?cover.x:aim.x,ty=cover?cover.y:aim.y;
@@ -1169,7 +1179,7 @@ function updateDefence(d,dt){
     return;
   }
   if(!t.ammo)return;
-  const candidates=state.enemies.concat(state.boats.filter(b=>!b.unloaded&&!b.sunk)).filter(e=>targetable(d,e));
+  const candidates=state.enemies.concat(state.boats.filter(b=>!b.sunk)).filter(e=>targetable(d,e));
   const priority=e=>e.kind==='engineer'?4:e.kind==='grenadier'?3:e.kind==='commando'||e.kind==='paratrooper'?2:e.kind==='rifle'?1:0;
   candidates.sort((a,b)=>d.type==='aa'?((b.kind==='gunship')-(a.kind==='gunship'))||b.y-a.y:d.type==='sniper'?priority(b)-priority(a)||b.y-a.y:b.y-a.y);
   let target=candidates[0];
@@ -1261,7 +1271,7 @@ function update(dt){
     if(nearest&&nd<range){e.aimAngle=Math.atan2(nearest.y-e.y,nearest.x-e.x);const peeking=e.mode!=='hide'||Math.sin(state.t*6+e.weave)>.35;if(!building&&peeking&&e.cool<=0)infantryFire(e,nearest)}
     if(e.y>defenceY(e.x))breachLine(e,e.kind==='heavy'?5:e.kind==='commando'?3:2);
   }
-  for(const q of s.shells){q.t+=dt;const f=Math.min(1,q.t/q.duration);q.x=q.sx+(q.tx-q.sx)*f;q.y=q.sy+(q.ty-q.sy)*f;if(Math.random()<dt*12)particle(q.x,q.y-(q.rocket?0:Math.sin(f*Math.PI)*65),'smoke',1);if(q.t>=q.duration){explosion(q.tx,q.ty,q.r,q.damage,q.owner,q.sourceId??null);q.done=true}}
+  for(const q of s.shells){q.t+=dt;const f=Math.min(1,q.t/q.duration);q.x=q.sx+(q.tx-q.sx)*f;q.y=q.sy+(q.ty-q.sy)*f;if(Math.random()<dt*12)particle(q.x,q.y-(q.rocket?0:Math.sin(f*Math.PI)*65),'smoke',1);if(q.t>=q.duration){explosion(q.tx,q.ty,q.r,q.damage,q.owner,q.sourceId??null,!!q.seaOnly);q.done=true}}
   s.shells=s.shells.filter(q=>!q.done);
   updateDefenders(dt);
   for(const d of s.structures)if(d.hp<=0&&d.type!=='mine')startDefenceDestruction(d);
@@ -1273,6 +1283,11 @@ function arc(x,y,a,r,spread,alpha,minRange=0,invalid=false){
   if(minRange){c.moveTo(x+Math.cos(start)*minRange,y+Math.sin(start)*minRange);c.lineTo(x+Math.cos(start)*r,y+Math.sin(start)*r);c.arc(x,y,r,start,end);c.lineTo(x+Math.cos(end)*minRange,y+Math.sin(end)*minRange);c.arc(x,y,minRange,end,start,true)}
   else{c.moveTo(x,y);c.arc(x,y,r,start,end)}
   c.closePath();c.fill();c.strokeStyle=invalid?'#ff665e':'#e2edaf';c.lineWidth=1;c.stroke();c.restore();
+}
+function weaponCoverage(d,alpha,invalid=false){
+  const t=types[d.type];ctx.save();
+  if(d.type==='arty'){if(state.frontIndex!==0){ctx.restore();return}waterPath(ctx);ctx.clip()}
+  arc(d.x,d.y,d.angle,d.range??t.range,d.maxHp?effectiveArc(d):t.arc,alpha,d.minRange??t.minRange??0,invalid);ctx.restore();
 }
 function drawOcean(){
   if(state.frontIndex)return;const c=ctx,b=state.bounds,t=state.t;
@@ -1650,8 +1665,8 @@ function draw(){
   for(const r of s.ripples){c.globalAlpha=r.life*.35;c.strokeStyle='#c3e3dc';c.lineWidth=2;c.beginPath();c.ellipse(r.x,r.y,r.r,r.r*.53,0,0,TAU);c.stroke();c.globalAlpha=1}
   if(canBuild()){c.strokeStyle='#c6d3a52a';c.setLineDash([5,8]);c.beginPath();for(let x=b.left;x<=b.right;x+=8){if(x===b.left)c.moveTo(x,beachheadY(x));else c.lineTo(x,beachheadY(x))}c.stroke();c.setLineDash([]);c.fillStyle='#ebedd093';c.font='9px monospace';c.fillText('EMPLACEMENT ZONE',b.right-133,beachheadY(b.right-133)+13)}
   const sel=s.selected,placing=canBuild()&&mouse.inside&&types[s.tool]?.ammo;
-  for(const d of placementCoverage())if(d!==sel)arc(d.x,d.y,d.angle,d.range,effectiveArc(d),d.constructing?.035:.065,d.minRange||0);
-  if(sel&&types[sel.type].ammo&&(!placing||sel.type===s.tool))arc(sel.x,sel.y,sel.angle,sel.range,effectiveArc(sel),.105,sel.minRange||0);
+  for(const d of placementCoverage())if(d!==sel)weaponCoverage(d,d.constructing?.035:.065);
+  if(sel&&types[sel.type].ammo&&(!placing||sel.type===s.tool))weaponCoverage(sel,.105);
   for(const e of s.enemies)drawEnemy(e);
   for(const defender of s.defenders)drawEnemy({...defender,weave:defender.id,mode:Math.hypot(defender.stationX-defender.x,defender.stationY-defender.y)>4?'disperse':'hide'});
   if(s.phase==='combat')for(const d of s.structures)if(d.type==='sniper')drawSniperAim(d);
@@ -1662,7 +1677,7 @@ function draw(){
   for(const q of s.shots){c.strokeStyle=q.enemy?'#ffb96f':tracerColor(q.rank,q.sniper);c.lineWidth=q.enemy?1.5/s.zoom:q.rank>=5?3/s.zoom:q.aa?2:1;c.globalAlpha=clamp(q.life*15,0,1);c.beginPath();if(q.enemy&&q.maxLife){const f=clamp(1-q.life/q.maxLife,0,1),start=Math.max(0,f-.24),dx=q.tx-q.x,dy=q.ty-q.y;c.moveTo(q.x+dx*start,q.y+dy*start);c.lineTo(q.x+dx*f,q.y+dy*f)}else{c.moveTo(q.x,q.y);c.lineTo(q.tx,q.ty)}c.stroke();if(!q.enemy&&q.rank>=5){c.strokeStyle='#edfff1';c.lineWidth=1/s.zoom;c.stroke()}c.globalAlpha=1}
   for(const q of s.shells){const h=q.rocket?0:Math.sin(q.t/q.duration*Math.PI)*65;c.fillStyle='#101e1770';c.fillRect(q.x-3,q.y-2,6,4);c.fillStyle=q.owner==='enemy'?'#f2b679':tracerColor(q.rank);c.fillRect(q.x-2,q.y-h-2,q.rank>=5?6:4,q.rank>=5?6:4)}
   for(const p of s.particles){c.globalAlpha=clamp(p.life/(p.kind==='smoke'?1.5:.3),0,1);c.fillStyle=p.kind==='blood'?'#934b42':p.kind==='gloop'?'#663c35':p.kind==='water'?'#c1e1dc':p.kind==='foam'?'#edf4dd':p.kind==='supply'?'#95d4d5':p.kind==='smoke'?'#48564e':p.kind==='fire'?(p.life>.25?'#ffc475':'#ce794c'):p.kind==='spark'?'#fff2b0':'#b4a47b';const size=p.kind==='fire'?p.size*clamp(p.life*3,0,1):p.size;c.fillRect(p.x|0,p.y|0,Math.max(1,size|0),Math.max(1,size|0))}c.globalAlpha=1;
-  if(mouse.inside&&s.tool!=='select'&&!s.paused){const type=s.tool,t=types[type];if(t){const x=Math.round(mouse.x/4)*4,y=Math.round(mouse.y/4)*4,invalid=!!placementError(type,x,y),preview={x,y,type,angle:s.angle,headAngle:s.angle,flash:0};if(t.ammo)arc(x,y,s.angle,t.range,t.arc,.075,t.minRange||0,invalid);drawStructure(preview,true);canvas.style.cursor=invalid?'not-allowed':'crosshair';if(invalid){c.strokeStyle='#ff655e';c.lineWidth=2/state.zoom;c.strokeRect(x-25,y-24,50,48);c.beginPath();c.moveTo(x-12,y-12);c.lineTo(x+12,y+12);c.moveTo(x+12,y-12);c.lineTo(x-12,y+12);c.stroke()}}}else canvas.style.cursor='crosshair';
+  if(mouse.inside&&s.tool!=='select'&&!s.paused){const type=s.tool,t=types[type];if(t){const x=Math.round(mouse.x/4)*4,y=Math.round(mouse.y/4)*4,invalid=!!placementError(type,x,y),preview={x,y,type,angle:s.angle,headAngle:s.angle,flash:0};if(t.ammo)weaponCoverage(preview,.075,invalid);drawStructure(preview,true);canvas.style.cursor=invalid?'not-allowed':'crosshair';if(invalid){c.strokeStyle='#ff655e';c.lineWidth=2/state.zoom;c.strokeRect(x-25,y-24,50,48);c.beginPath();c.moveTo(x-12,y-12);c.lineTo(x+12,y+12);c.moveTo(x+12,y-12);c.lineTo(x-12,y+12);c.stroke()}}}else canvas.style.cursor='crosshair';
   drawLighting();
   c.restore();
   if(s.flash>0){c.fillStyle='#f8e6ac';c.globalAlpha=s.flash*.5;c.fillRect(0,0,W,H);c.globalAlpha=1}

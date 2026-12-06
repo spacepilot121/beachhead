@@ -34,14 +34,14 @@ While positioning a gun, the coverage of all existing guns of that class is also
 
 Pillboxes are concrete bunkers with a front firing slit and an exposed machine gun that tracks within the slit. Artillery has a long recoiling barrel, gun shield, wheels and split carriage trails. Flak uses a separate twin barrel emplacement. Damage reduces firing speed, traverse speed and the allowed firing arc. Sustained fire causes overheating; the gun must cool before it can fire again. Resupply does not remove heat.
 
-Sniper nests cost 180 supplies and look like raised grassy knolls with a concealed firing slit. Their precise, slow shots have a range of 500 world units and prioritise engineers, grenadiers and other dangerous infantry. They carry 16 rounds initially and use click resupply. They do not target landing craft or aircraft. A shrinking reticle shows acquisition. They need 1.2 simulated seconds of aligned aim before firing; losing or changing the target resets that progress.
+Sniper nests cost 180 supplies and look like raised grassy knolls with a concealed firing slit. Their precise, slow shots have a range of 700 world units and prioritise engineers, grenadiers and other dangerous infantry. They carry 16 rounds initially and use click resupply. They target infantry and boats within 140 world units of the shoreline, including beached boats, and ignore aircraft and land vehicles. A shrinking reticle shows acquisition. They need 1.2 simulated seconds of aligned aim before firing; losing or changing the target resets that progress.
 
 | Emplacement | Base range | Base firing arc | Role |
 | --- | --- | --- | --- |
 | Pillbox | 230 | 150 degrees | Short range suppression across a wide frontage |
-| Artillery | 160 to 1600 | 40 degrees | Coastal bombardment reaching the sea from rear positions, with a close blind zone and explosive splash |
+| Artillery | 160 to 1600 | 40 degrees | Sea targets only, reaching from rear positions with a close blind zone and explosive splash that cannot damage beach units |
 | Flak | 800 | 220 degrees | Long range air defence against aircraft and descending parachutists |
-| Sniper nest | 500 | 160 degrees | Medium to long range precision with deliberate target acquisition |
+| Sniper nest | 700 | 160 degrees | Medium to long range precision with deliberate target acquisition |
 
 These are world units before upgrades and veterancy. Damage reduces effective arcs and traverse speed. Artillery shells deal splash damage within 74 units of impact and cannot be fired at targets inside the 160 unit minimum range. The selected coverage overlay shows the hollow artillery sector. Flak ignores ground troops and landing craft; use other guns to protect it.
 
@@ -161,3 +161,6 @@ The battlefield now uses the available browser height, with the title, sound and
 Wounded infantry gain varied blood stains. Around a quarter of fallen soldiers have a limb injury, with a detached limb, a brief writhing animation and intermittent blood spray. Bleeding stops after a few seconds; bodies and limbs remain, and blood slowly soaks into the ground. These effects do not create extra kills or block intensity progression.
 
 Some RIBs and troop landing craft now stop just offshore to unload in shallow water, then turn and depart. Troops wade more slowly with splashes and partially submerged legs, fan out towards separate shore targets, then resume their normal advance. Heavy craft and vehicle transports continue to beach normally.
+
+
+Flak only targets units that are physically airborne, including descending parachutists. Landed helicopters and jets still on deck are excluded. Artillery cannot target or splash damage beach troops or beached boats; its coverage preview is clipped to the sea. Snipers can hit infantry and boats close to shore within their range and firing arc.
