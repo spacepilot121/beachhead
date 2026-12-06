@@ -89,6 +89,12 @@ function fireInterval(d){return d.rate/(.35+.65*healthFactor(d))}
 function worldPoint(x,y){return {x:480+(x-480)/state.zoom,y:H+(y-H)/state.zoom}}
 function canBuild(){return state.phase==='build'||state.phase==='combat'&&state.intensity==='lull'}
 function emergencyTool(type){return ['mine','wall','trap'].includes(type)}
+function emergencyPlan(type,x,y){
+  if(type==='mine')return {radius:80+researchRank('mine_size')*12,points:[{x,y}]};
+  const count=5+researchRank(type+'_size'),points=[];
+  if(type==='wall'){for(let i=0;i<count;i++)points.push({x:x+(i-(count-1)/2)*48,y});return {radius:count*24+8,points}}
+  const r=65+(count-5)*7;points.push({x,y});for(let i=0;i<count-1;i++){const a=i*TAU/(count-1)+Math.PI/4;points.push({x:x+Math.cos(a)*r,y:y+Math.sin(a)*r})}return {radius:r+30,points};
+}
 function canDeploy(type){return canBuild()||emergencyTool(type)&&state.phase==='combat'}
 function refreshEmergencyDrops(){
   if(state.dropWave===state.wave)return;
@@ -99,9 +105,11 @@ function placementError(type,x,y){
   if(emergencyTool(type)&&!(s.emergencyDrops[type]>0))return 'No drops left. Resupplied next wave';
   if(type==='aa'&&s.wave<4)return 'Available from intensity 4';
   if(s.money<buildPrice(type))return 'Insufficient supplies';
-  const min=emergencyTool(type)?Math.max(shoreY(x)+50,100):beachheadY(x)+12;
-  if(x<s.bounds.left+22||x>s.bounds.right-22||y<min||y>defenceY(x)-20)return 'Outside the building area';
-  if(s.structures.some(d=>dist(d,{x,y})<(type==='wall'?31:36))||s.wrecks.some(w=>w.kind==='defence'&&dist(w,{x,y})<38))return 'Leave more space';
+  const plan=emergencyTool(type)?emergencyPlan(type,x,y):{points:[{x,y}]},radius=type==='mine'?plan.radius:type==='wall'||type==='trap'?24:18;
+  for(const p of plan.points){const min=emergencyTool(type)?Math.max(shoreY(p.x)+20,80):beachheadY(p.x)+12;
+    if(p.x<s.bounds.left+radius+4||p.x>s.bounds.right-radius-4||p.y<min+(type==='mine'?radius:0)||p.y>defenceY(p.x)-20-(type==='mine'?radius:0))return 'Outside the deployment area';
+    if(s.structures.some(d=>dist(d,p)<radius+(d.fieldRadius||18)+4)||s.wrecks.some(w=>w.kind==='defence'&&dist(w,p)<radius+20))return 'Leave more space';
+  }
   return '';
 }
 function newCoast(){return {seed:Math.floor(rand(1,1e8)),phase:rand(0,TAU),phase2:rand(0,TAU),amplitude:rand(35,55),frequency:rand(.0045,.007)}}
@@ -297,14 +305,14 @@ function place(x,y){
   const error=placementError(type,x,y);if(error){message(error);return}
   if(type==='aa'&&s.wave<4){message('Flak guns become available in wave 4.');return}
   const cost=buildPrice(type);if(s.money<cost){message('Insufficient supplies.');return}
-  const min=emergencyTool(type)?Math.max(shoreY(x)+50,100):beachheadY(x)+12;
-  if(x<s.bounds.left+22||x>s.bounds.right-22||y<min||y>defenceY(x)-20){message(type==='mine'||type==='trap'?'Place on the beach or grass.':type==='wall'?'Place walls on the lower beach.':'Place emplacements behind the curved grassy edge.');return}
-  if(s.structures.some(d=>dist(d,{x,y})<(type==='wall'?31:36))){message('Leave more space between defences.');return}
   const d={id:++s.uid,type,x:Math.round(x/4)*4,y:Math.round(y/4)*4,angle:s.angle,headAngle:s.angle,level:1,stars:0,combatKills:0,hp:t.hp,maxHp:t.hp,range:t.range||0,minRange:t.minRange||0,aimTargetId:null,aimTime:0,rate:t.rate||0,damage:t.damage||0,arc:t.arc||0,cool:.1,flash:0,charges:3,invested:t.cost,ammo:t.ammo||0,maxAmmo:t.ammo||0,reloadLeft:0,heat:0,overheated:false};
   d.constructing=true;d.buildProgress=0;d.buildTime={mg:7,arty:9,aa:8,sniper:5.5,wall:4,mine:4,trap:3.5,tent:6}[type];d.crewCount=['mg','arty','aa'].includes(type)?3:2;d.ammo=0;d.spawnTimer=1;
   d.invested=cost;applyResearch(d);s.structures.push(d);s.money-=cost;s.selected=d;
   if(emergencyTool(type)){
     s.emergencyDrops[type]--;d.emergency=true;d.constructing=false;d.buildProgress=1;d.buildTime=0;d.crewCount=0;
+    const plan=emergencyPlan(type,x,y);d.dropId=d.id;
+    if(type==='mine'){d.fieldRadius=plan.radius;d.charges*=5}
+    else{d.x=plan.points[0].x;d.y=plan.points[0].y;for(const p of plan.points.slice(1))s.structures.push({...d,id:++s.uid,x:p.x,y:p.y})}
     particle(d.x,d.y,'dust',5);tone(440,.08,.04,'triangle');message(t.name+' deployed. '+s.emergencyDrops[type]+' drops left this wave.');ui();return;
   }
   for(let i=0;i<d.crewCount;i++){const side=i-(d.crewCount-1)/2;s.builders.push({id:++s.uid,siteId:d.id,x:clamp(d.x+side*22,state.bounds.left+12,state.bounds.right-12),y:H+20+i*9,workX:d.x+side*22,workY:d.y+24+(i%2)*5,homeX:d.x+side*22,speed:(105+i*7)*(1+researchRank('crew_speed')*.1),mode:'inbound',angle:-Math.PI/2,dustClock:0,workClock:0})}
@@ -919,8 +927,8 @@ function updateDefence(d,dt){
   }
   if(state.phase!=='combat'||d.hp<=0)return;
   if(d.type==='mine'){
-    const e=state.enemies.find(e=>e.hp>0&&e.kind!=='gunship'&&dist(d,e)<30);
-    if(e&&d.cool<=0){explosion(d.x+rand(-15,15),d.y+rand(-15,15),58,105*(1+researchRank('mine_damage')*.12));d.charges--;d.cool=.8;if(d.charges<=0)d.hp=0}
+    const e=state.enemies.find(e=>e.hp>0&&!airTarget(e)&&dist(d,e)<(d.fieldRadius||30));
+    if(e&&d.cool<=0){explosion(e.x+rand(-8,8),e.y+rand(-8,8),58,105*(1+researchRank('mine_damage')*.12));d.charges--;d.cool=.8;if(d.charges<=0)d.hp=0}
     return;
   }
   if(!t.ammo)return;
@@ -1311,7 +1319,8 @@ function drawStructure(d,ghost=false){
   if(d.type==='tent'){
     c.fillStyle='#273c2c';c.fillRect(-30,-22,60,44);c.fillStyle='#647d58';c.fillRect(-26,-19,52,38);c.fillStyle='#87916a';c.beginPath();c.moveTo(-26,-19);c.lineTo(0,-24);c.lineTo(0,22);c.lineTo(-26,19);c.closePath();c.fill();c.fillStyle='#acb394';c.fillRect(-1,-23,2,46);c.fillStyle='#233a2a';c.fillRect(-10,7,20,15);c.fillStyle='#c7d7b1';c.fillRect(12,-10,10,3);c.fillRect(15,-13,3,9);
   }else if(d.type==='mine'){
-    for(let i=0;i<3;i++){c.fillStyle='#4b4d38';c.fillRect(-15+i*13,-5+(i%2)*10,7,5);c.fillStyle='#ceb475';c.fillRect(-13+i*13,-5+(i%2)*10,2,2)}c.strokeStyle='#d4c18455';c.strokeRect(-22,-18,44,36);
+    const radius=d.fieldRadius||80,count=Math.min(45,d.charges||15),r=seeded(d.id||7);c.fillStyle='#777b4930';c.beginPath();c.arc(0,0,radius,0,TAU);c.fill();c.strokeStyle='#d4c18455';c.setLineDash([4,7]);c.stroke();c.setLineDash([]);
+    for(let i=0;i<count;i++){const a=r()*TAU,rr=Math.sqrt(r())*(radius-7),x=Math.cos(a)*rr,y=Math.sin(a)*rr;c.fillStyle='#4b4d38';c.fillRect(x-3,y-2,6,4);c.fillStyle='#ceb475';c.fillRect(x-1,y-2,2,2)}
   }else if(d.type==='trap'){
     drawObstacle(c,-12,0);drawObstacle(c,12,2);c.fillStyle='#b4b99a';c.fillRect(-14,-2,3,3);c.fillRect(10,0,3,3);
   }else if(d.type==='wall'){
@@ -1434,7 +1443,7 @@ function draw(){
   for(const q of s.shots){c.strokeStyle=q.enemy?'#ffb96f':tracerColor(q.rank,q.sniper);c.lineWidth=q.enemy?1.5/s.zoom:q.rank>=5?3/s.zoom:q.aa?2:1;c.globalAlpha=clamp(q.life*15,0,1);c.beginPath();if(q.enemy&&q.maxLife){const f=clamp(1-q.life/q.maxLife,0,1),start=Math.max(0,f-.24),dx=q.tx-q.x,dy=q.ty-q.y;c.moveTo(q.x+dx*start,q.y+dy*start);c.lineTo(q.x+dx*f,q.y+dy*f)}else{c.moveTo(q.x,q.y);c.lineTo(q.tx,q.ty)}c.stroke();if(!q.enemy&&q.rank>=5){c.strokeStyle='#edfff1';c.lineWidth=1/s.zoom;c.stroke()}c.globalAlpha=1}
   for(const q of s.shells){const h=q.rocket?0:Math.sin(q.t/q.duration*Math.PI)*65;c.fillStyle='#101e1770';c.fillRect(q.x-3,q.y-2,6,4);c.fillStyle=q.owner==='enemy'?'#f2b679':tracerColor(q.rank);c.fillRect(q.x-2,q.y-h-2,q.rank>=5?6:4,q.rank>=5?6:4)}
   for(const p of s.particles){c.globalAlpha=clamp(p.life/(p.kind==='smoke'?1.5:.3),0,1);c.fillStyle=p.kind==='blood'?'#934b42':p.kind==='gloop'?'#663c35':p.kind==='water'?'#c1e1dc':p.kind==='foam'?'#edf4dd':p.kind==='supply'?'#95d4d5':p.kind==='smoke'?'#48564e':p.kind==='fire'?(p.life>.25?'#ffc475':'#ce794c'):p.kind==='spark'?'#fff2b0':'#b4a47b';const size=p.kind==='fire'?p.size*clamp(p.life*3,0,1):p.size;c.fillRect(p.x|0,p.y|0,Math.max(1,size|0),Math.max(1,size|0))}c.globalAlpha=1;
-  if(mouse.inside&&s.tool!=='select'&&!s.paused){const type=s.tool,t=types[type];if(t){const x=Math.round(mouse.x/4)*4,y=Math.round(mouse.y/4)*4,invalid=!!placementError(type,x,y),preview={x,y,type,angle:s.angle,headAngle:s.angle,flash:0};if(t.ammo)weaponCoverage(preview,.075,invalid);drawStructure(preview,true);canvas.style.cursor=invalid?'not-allowed':'crosshair';if(invalid){c.strokeStyle='#ff655e';c.lineWidth=2/state.zoom;c.strokeRect(x-25,y-24,50,48);c.beginPath();c.moveTo(x-12,y-12);c.lineTo(x+12,y+12);c.moveTo(x+12,y-12);c.lineTo(x-12,y+12);c.stroke()}}}else canvas.style.cursor='crosshair';
+  if(mouse.inside&&s.tool!=='select'&&!s.paused){const type=s.tool,t=types[type];if(t){const x=Math.round(mouse.x/4)*4,y=Math.round(mouse.y/4)*4,invalid=!!placementError(type,x,y),preview={x,y,type,angle:s.angle,headAngle:s.angle,flash:0};if(t.ammo)weaponCoverage(preview,.075,invalid);if(emergencyTool(type)){const plan=emergencyPlan(type,x,y);c.save();c.strokeStyle=invalid?'#ff655e':'#d8e6a3';c.fillStyle=invalid?'#ff655e14':'#d8e6a314';c.beginPath();c.arc(x,y,plan.radius,0,TAU);c.fill();c.stroke();c.restore();for(const p of plan.points)drawStructure({...preview,...p,fieldRadius:type==='mine'?plan.radius:undefined,charges:15},true)}else drawStructure(preview,true);canvas.style.cursor=invalid?'not-allowed':'crosshair';if(invalid){c.strokeStyle='#ff655e';c.lineWidth=2/state.zoom;c.strokeRect(x-25,y-24,50,48);c.beginPath();c.moveTo(x-12,y-12);c.lineTo(x+12,y+12);c.moveTo(x+12,y-12);c.lineTo(x-12,y+12);c.stroke()}}}else canvas.style.cursor='crosshair';
   drawLighting();
   c.restore();
   if(s.flash>0){c.fillStyle='#f8e6ac';c.globalAlpha=s.flash*.5;c.fillRect(0,0,W,H);c.globalAlpha=1}

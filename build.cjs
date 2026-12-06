@@ -54,5 +54,11 @@ if(!html.includes('/* Full height battlefield */')) html=html.replace('</style>'
 main.layout{max-width:none;padding:8px 12px;gap:12px;grid-template-columns:minmax(0,1fr) 250px;min-height:100dvh}main.layout>section{min-width:0}.viewport{width:min(100%,calc((100dvh - 36px) * 8 / 7));margin:0 auto}main.layout>aside{max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain}.game-identity{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.game-identity h1{font-size:15px;letter-spacing:3px;margin:0 0 10px}.game-identity>div{display:flex;gap:6px}.game-identity button{flex:1;padding:8px 4px;font-size:10px}
 @media(max-width:1000px){main.layout{grid-template-columns:1fr}main.layout>aside{max-height:none;overflow:visible}.viewport{width:100%}}
 </style>`);
+if(!html.includes('id="emergencyPanel"')){
+  const drops=[];
+  html=html.replace(/<button data-tool="(wall|mine|trap)"[\s\S]*?<\/button>/g,button=>{drops.push(button);return ''});
+  html=html.replace('<div class="panel" id="detail">','<div class="panel" id="emergencyPanel"><div class="label">EMERGENCY DROPS</div><div class="build emergency-build">'+drops.join('')+'</div></div><div class="panel" id="detail">');
+}
+if(!html.includes('/* Emergency panel */'))html=html.replace('</style>','/* Emergency panel */\n.emergency-build{grid-template-columns:1fr}.emergency-build button{min-height:42px}.emergency-build .name{display:inline}.emergency-build small{float:right;margin-top:0;color:#d8e6a3}#emergencyPanel{border-color:#697653}\n</style>');
 fs.writeFileSync(file, html, 'utf8');
 console.log('Built standalone index.html');

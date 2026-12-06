@@ -36,7 +36,7 @@ for(const [branch,label] of [['mg','Pillbox'],['arty','Artillery'],['aa','Flak']
 researchNode('engineering','wall_cost','Wall reserves','Receive one additional emergency wall drop per wave per rank.',3,5,[]);
 researchNode('engineering','wall_hp','Reinforced walls','Walls have 15% more health per rank.',4);
 researchNode('engineering','mine_damage','Shaped charges','Mines deal 12% more damage per rank.',5);
-researchNode('engineering','mine_charges','Dense minefields','Each minefield has one extra charge per rank.',6,3);
+researchNode('engineering','mine_charges','Dense minefields','Each enlarged minefield has five extra charges per rank.',6,3);
 researchNode('engineering','trap_hp','Forged steel','Tank traps have 20% more health per rank.',6);
 researchNode('engineering','field_repair','Repair parties','Between surges, structures repair an extra 3% of maximum health per rank.',8);
 researchNode('engineering','line_health','Defence in depth','The defensive line has 10 extra health per rank.',9);
@@ -75,6 +75,9 @@ researchNode('infantry','rapid_replacements','Rapid replacements','Tents below h
 researchNode('operations','field_intelligence','Breakthrough intelligence','Beating your previous best intensity grants 20% extra research points for that run.',28,1,[{id:'start_9',rank:1},{id:'research_yield',rank:2}]);
 researchNode('engineering','mine_stock','Mine reserves','Receive one additional emergency minefield drop per wave per rank.',5,3,[{id:'mine_damage',rank:1}]);
 researchNode('engineering','trap_stock','Obstacle reserves','Receive one additional emergency tank trap drop per wave per rank.',5,3,[{id:'trap_hp',rank:1}]);
+researchNode('engineering','wall_size','Defensive frontage','Add one straight wall section to every emergency wall drop per rank.',6,3,[{id:'wall_hp',rank:1}]);
+researchNode('engineering','mine_size','Wide minefields','Increase each emergency minefield radius by 12 world units per rank.',6,3,[{id:'mine_charges',rank:1}]);
+researchNode('engineering','trap_size','Obstacle belts','Add one tank trap group to every emergency trap drop per rank.',6,3,[{id:'trap_hp',rank:1}]);
 for(const node of RESEARCH)node.doctrine=['emergency_reserves','crossfire','cluster_shells','proximity_fuses','priority_intel','blast_shelters','rapid_replacements','field_intelligence'].includes(node.id);
 const researchById=new Map(RESEARCH.map(n=>[n.id,n]));
 function freshProfile(){return {version:1,points:0,totalEarned:0,runs:0,totalKills:0,bestWave:1,ranks:{},mission:0,startWave:1}}
@@ -158,7 +161,9 @@ function researchPreview(node,rank){
   if(node.id.includes('_auto'))return rank*(node.id==='global_auto'?3:8)+'% auto reload';
   if(node.id==='starting_supplies'||node.id==='operation_supplies')return '+'+rank*(node.id==='starting_supplies'?100:150)+' supplies';
   if(node.id==='troop_capacity')return (6+rank)+' soldiers per tent';
-  if(node.id==='mine_charges')return (3+rank)+' charges';
+  if(node.id==='mine_charges')return (15+rank*5)+' charges';
+  if(node.id==='mine_size')return (80+rank*12)+' field radius';
+  if(node.id==='wall_size'||node.id==='trap_size')return (5+rank)+' sections per drop';
   if(node.id.endsWith('_damage'))return '+'+rank*(node.id==='mine_damage'?12:node.id==='troop_damage'?10:8)+'% damage';
   if(node.id.endsWith('_cooling'))return '+'+rank*12+'% cooling';
   if(node.id.endsWith('_ammo'))return '+'+rank*10+'% ammunition';
