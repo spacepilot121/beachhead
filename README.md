@@ -160,7 +160,9 @@ The battlefield now uses the available browser height, with the title, sound and
 
 Wounded infantry gain varied blood stains. Around a quarter of fallen soldiers have a limb injury, with a detached limb, a brief writhing animation and intermittent blood spray. Bleeding stops after a few seconds; bodies and limbs remain, and blood slowly soaks into the ground. These effects do not create extra kills or block intensity progression.
 
-Some RIBs and troop landing craft now stop just offshore to unload in shallow water, then turn and depart. Troops wade more slowly with splashes and partially submerged legs, fan out towards separate shore targets, then resume their normal advance. Heavy craft and vehicle transports continue to beach normally.
+Some RIBs and troop landing craft now stop just offshore to unload in shallow water, then turn and depart. Troops wade more slowly with small fading wakes and partially submerged legs, fan out towards separate shore targets, then resume their normal advance. Heavy craft and vehicle transports continue to beach normally.
 
 
 Flak only targets units that are physically airborne, including descending parachutists. Landed helicopters and jets still on deck are excluded. Artillery cannot target or splash damage beach troops or beached boats; its coverage preview is clipped to the sea. Snipers can hit infantry and boats close to shore within their range and firing arc.
+
+Wading infantry leave faint, short wakes instead of water or foam spray. Their wakes only appear while moving, fade after roughly one second and stay much smaller than boat wakes.

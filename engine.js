@@ -698,8 +698,8 @@ function unloadTroop(b){
   e.transportId=b.id;
   e.disperseUntil=state.t+(e.survivalStyle==='direct'?.5:rand(1.2,2.4));
   e.rallyX=clamp(b.x+(i/Math.max(1,b.men-1)-.5)*spread+rand(-18,18),state.bounds.left+18,state.bounds.right-18);e.rallyY=e.y+rand(35,85);e.usedCoverIds=[];
-  if(b.offshoreDrop){e.y=Math.min(e.y,shoreY(e.x)-rand(26,52));e.wading=true;e.wadeTargetX=clamp(b.x+(i/Math.max(1,b.men-1)-.5)*rand(280,440)+rand(-25,25),state.bounds.left+20,state.bounds.right-20);e.disperseUntil=state.t+8;particle(e.x,e.y,'water',4)}
-  b.remaining--;if(b.remaining<=0){b.disembarked=true;if(b.offshoreDrop){b.departing=true;b.routeWaypoint=null}}particle(e.x,e.y,b.offshoreDrop?'foam':'dust',3);
+  if(b.offshoreDrop){e.y=Math.min(e.y,shoreY(e.x)-rand(26,52));e.wading=true;e.wadeTargetX=clamp(b.x+(i/Math.max(1,b.men-1)-.5)*rand(280,440)+rand(-25,25),state.bounds.left+20,state.bounds.right-20);e.disperseUntil=state.t+8}
+  b.remaining--;if(b.remaining<=0){b.disembarked=true;if(b.offshoreDrop){b.departing=true;b.routeWaypoint=null}}if(!b.offshoreDrop)particle(e.x,e.y,'dust',3);
 }
 function departLandingBoat(b,dt){
   b.departureAge=(b.departureAge||0)+dt;
@@ -736,7 +736,7 @@ function moveTroop(e,tx,ty,dt,speed,pushForward=false){
   const n=Math.hypot(vx,vy)||1,oldX=e.x,oldY=e.y;
   e.x=clamp(e.x+vx/n*speed*dt,state.bounds.left+8,state.bounds.right-8);e.y+=vy/n*speed*dt;e.angle=Math.atan2(vy,vx);
   const moved=Math.hypot(e.x-oldX,e.y-oldY);e.dustDistance=(e.dustDistance||0)+moved;
-  if(e.dustDistance>(e.wounded?12:e.kind==='tank'?12:7)){e.dustDistance=0;particle(e.x,e.y+3,'dust',e.kind==='tank'||e.kind==='bike'?5:2)}
+  if(!e.wading&&e.dustDistance>(e.wounded?12:e.kind==='tank'?12:7)){e.dustDistance=0;particle(e.x,e.y+3,'dust',e.kind==='tank'||e.kind==='bike'?5:2)}
 }
 function requireProgress(e){
   if(!Number.isFinite(e.progressY)){e.progressY=e.y;e.progressAt=state.t;e.forceAdvanceUntil=0;e.lastCoverId=null}
@@ -991,7 +991,7 @@ function update(dt){
     if(e.kind==='tank'||e.kind==='bike'){updateVehicle(e,dt);continue}
     if(e.wading){
       const tx=e.wadeTargetX??e.x;moveTroop(e,tx,Math.max(e.y+20,shoreY(tx)+30),dt,e.speed*.55,true);
-      e.splashClock=(e.splashClock||0)-dt;if(e.splashClock<=0){particle(e.x,e.y+3,'foam',3);e.splashClock=rand(.3,.6)}
+      emitInfantryWake(e,dt);
       if(e.y>shoreY(e.x)+12){e.wading=false;e.rallyX=tx;e.rallyY=e.y+rand(45,90);e.disperseUntil=s.t+rand(2,4);e.progressY=e.y;e.progressAt=s.t}
       continue;
     }
@@ -1230,6 +1230,13 @@ function drawBoat(b){
   if(settled){c.fillStyle=b.water?'#285360':'#b4a57b';c.globalAlpha=settled*.65;c.fillRect(-w-1,-l,w*2+2,l*2*settled)}
   c.restore();
 }
+function emitInfantryWake(e,dt){
+  e.wakeTimer=(e.wakeTimer||0)-dt;
+  if(e.wakeX===undefined){e.wakeX=e.x;e.wakeY=e.y;return}
+  if(e.wakeTimer>0||Math.hypot(e.x-e.wakeX,e.y-e.wakeY)<3||!isWater(e.x,e.y))return;
+  e.wakeTimer=.55;e.wakeX=e.x;e.wakeY=e.y;
+  if(state.wakes.length<1800)state.wakes.push({x:e.x-Math.cos(e.angle)*4,y:e.y-Math.sin(e.angle)*4,angle:e.angle-Math.PI/2,age:0,life:1.1,infantry:true});
+}
 function emitWake(b,dt){
   const p=craftProfile(b),stern=p.halfLength;
   b.wakeTimer=(b.wakeTimer||0)-dt;
@@ -1241,6 +1248,11 @@ function drawWakes(){
   if(state.frontIndex>0)return;
   const c=ctx;c.save();waterPath(c);c.clip();
   for(const w of state.wakes){
+    if(w.infantry){
+      c.save();c.translate(w.x,w.y);c.rotate(w.angle);const spread=2+w.age*2;
+      c.globalAlpha=.2*Math.max(0,1-w.age/w.life);c.strokeStyle='#93bab9';c.lineWidth=1;
+      c.beginPath();c.moveTo(-spread-2,-5);c.lineTo(-spread,0);c.moveTo(spread+2,-5);c.lineTo(spread,0);c.stroke();c.restore();continue;
+    }
     c.save();c.translate(w.x,w.y);c.rotate(w.angle);const spread=(w.width||18)+w.age*7;
     c.globalAlpha=Math.max(0,1-w.age/w.life)*.6;c.fillStyle='#a1cfcb';c.fillRect(-spread,-5,spread*2,8);
     c.fillStyle='#e3f0d7';const jitter=Math.sin(w.seed+w.age*3)*2;c.fillRect(-spread+jitter,-5,4,9);c.fillRect(spread-4-jitter,-5,4,9);
@@ -1362,7 +1374,7 @@ function drawEnemy(e){
     if(e.kind==='shock'){c.fillStyle='#34495a';c.fillRect(-4,-4,8,7);c.fillStyle='#c2cec1';c.fillRect(-3,-9,6,3);c.fillStyle='#bd7555';c.fillRect(-4,-2,2,3)}
   }
   if(e.bloodiness){const r=seeded((e.id||1)*831);for(let i=0;i<Math.ceil(e.bloodiness*7);i++){c.fillStyle=i%2?'#a04a3e':'#623b35';c.fillRect(Math.floor(r()*7)-3,Math.floor(r()*11)-5,1+Math.floor(r()*2),2)}}
-  if(e.wading){c.fillStyle='#3c737b';c.globalAlpha=.9;c.fillRect(-7,3,14,7);c.globalAlpha=1;c.strokeStyle='#a7cecb';c.lineWidth=1;c.beginPath();c.ellipse(0,3,8+Math.sin(state.t*5+e.id),3,0,0,TAU);c.stroke()}
+  if(e.wading){c.fillStyle='#3c737b';c.globalAlpha=.9;c.fillRect(-7,3,14,7);c.globalAlpha=1}
   c.restore();
   if(!['tank','bike','gunship','plane'].includes(e.kind)){
     c.save();c.translate(e.x,e.y);c.rotate(e.aimAngle??e.angle);c.fillStyle='#283e32';c.fillRect(4,-1,9,2);
