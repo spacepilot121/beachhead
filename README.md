@@ -166,3 +166,5 @@ Some RIBs and troop landing craft now stop just offshore to unload in shallow wa
 Flak only targets units that are physically airborne, including descending parachutists. Landed helicopters and jets still on deck are excluded. Artillery cannot target or splash damage beach troops or beached boats; its coverage preview is clipped to the sea. Snipers can hit infantry and boats close to shore within their range and firing arc.
 
 Wading infantry leave faint, short wakes instead of water or foam spray. Their wakes only appear while moving, fade after roughly one second and stay much smaller than boat wakes.
+
+RIBs now travel about 15% faster. Artillery tracks moving RIBs with a delay, placing shells behind them so they can outrun the blast. Stationary RIBs can still be hit.

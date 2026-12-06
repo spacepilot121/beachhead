@@ -285,7 +285,7 @@ const types={
   aa:{name:'Flak emplacement',cost:220,hp:180,range:800,rate:.32,damage:30,arc:Math.PI*220/180,ammo:60,reload:2,heat:7,cooling:9,traverse:4}
 };
 const craftProfiles={
-  rib:{name:'RIB',halfWidth:12,halfLength:23,radius:18,hp:85,minSpeed:58,maxSpeed:76,minMen:5,maxMen:8},
+  rib:{name:'RIB',halfWidth:12,halfLength:23,radius:18,hp:85,minSpeed:67,maxSpeed:88,minMen:5,maxMen:8},
   landing:{name:'Landing craft',halfWidth:18,halfLength:32,radius:25,hp:145,minSpeed:34,maxSpeed:48,minMen:9,maxMen:15},
   heavy:{name:'Tank carrier',halfWidth:29,halfLength:57,radius:39,hp:360,minSpeed:24,maxSpeed:33,minMen:16,maxMen:20}
 };
@@ -1149,7 +1149,8 @@ function shoot(d,e){
   const muzzle=gunMuzzle(d),x=muzzle.x,y=muzzle.y;d.flash=.09*state.speed;particle(x,y,'spark',4);
   const shotDamage=d.damage*(d.type==='mg'&&researchRank('crossfire')&&state.structures.some(other=>other!==d&&other.hp>0&&other.ammo>0&&!other.overheated&&other.reloadLeft<=0&&other.type==='mg'&&!other.constructing&&targetable(other,e))?1.2:1);
   if(d.type==='arty'){
-    const tx=aim.x+rand(-20,20),ty=Math.min(aim.y+rand(-12,20),shoreY(tx)-8);
+    const trackingLag=e.kind==='boat'&&e.size==='rib'&&!e.unloaded&&e.speed>0?1.6:0;
+    const tx=aim.x+Math.sin(e.angle||0)*(e.speed||0)*trackingLag+rand(-20,20),ty=Math.min(aim.y-Math.cos(e.angle||0)*(e.speed||0)*trackingLag+rand(-12,20),shoreY(tx)-8);
     state.shells.push({x,y,sx:x,sy:y,tx,ty,t:0,duration:.85,damage:d.damage,r:types.arty.splash*(researchRank('cluster_shells')?1.35:1),owner:'player',sourceId:d.id,rank:d.stars||0,seaOnly:true});bang(true);
   }else{
     const cover=e.kind==='boat'||airTarget(e)?null:coverBetween(d,e);
