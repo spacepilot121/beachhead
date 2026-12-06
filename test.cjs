@@ -153,7 +153,7 @@ assert.ok(Math.max(...heights)-Math.min(...heights)>15);game.reset();assert.notE
 const sy=run('shoreY(480)');assert.equal(run('isWater(480,shoreY(480)-10)'),true);assert.equal(run('isWater(480,shoreY(480)+10)'),false);
 
 // Moving boats produce water wakes and scrape the sand as they beach.
-isolate();run('spawnBoat()');const landing=game.state.boats[0];landing.y=run('shoreY(state.boats[0].targetX)-70');landing.x=landing.targetX+Math.tan(landing.angle)*(landing.targetY-landing.y);
+isolate();run('spawnBoat()');const landing=game.state.boats[0];landing.offshoreDrop=false;landing.targetY=run('shoreY(state.boats[0].targetX)+65');landing.y=run('shoreY(state.boats[0].targetX)-70');landing.x=landing.targetX+Math.tan(landing.angle)*(landing.targetY-landing.y);
 game.step(2);assert.ok(game.state.wakes.length>0);game.step(7);assert.equal(landing.unloaded,true);assert.ok(landing.scuffStamps>0);run('draw()');
 
 // Blood remains across rounds, then gradually soaks away.

@@ -1,6 +1,19 @@
 const assert=require('node:assert/strict');
 const {harness}=require('./test-harness.cjs');
 
+// Live smaller vessels give way, while wrecks remain physical navigation hazards.
+{
+  const h=harness();h.game.state.wave=13;h.game.expandWorld();h.run('spawnWarship()');
+  h.run(`globalThis.flagship=state.boats[0];flagship.x=0;flagship.angle=-Math.PI/2;flagship.patrolDirection=1;
+    globalThis.escort={id:flagship.id+1,naval:true,size:'frigate',x:1000,y:flagship.y,angle:-Math.PI/2,hp:900,sunk:false,unloaded:false,patrolDirection:1};state.boats.push(escort)`);
+  assert.equal(h.run('yieldsCourseTo(flagship,escort)'),false);assert.equal(h.run('yieldsCourseTo(escort,flagship)'),true);
+  assert.ok(h.run('hullWaypoint(flagship,{x:1500,y:flagship.y},1).y===flagship.y'));
+  const lane=h.run('flagship.patrolY');h.run('moveWarshipHull(flagship,{x:1000,y:flagship.y},.1,35)');assert.equal(h.run('flagship.patrolY'),lane);
+  h.run('escort.x=1000;escort.patrolDirection=-1;escort.routeWaypoint=null');assert.ok(h.run('hullWaypoint(escort,{x:-1200,y:flagship.y},1).y!==escort.y'),'The smaller vessel must choose a detour');
+  h.run('escort.sunk=true');assert.equal(h.run('yieldsCourseTo(flagship,escort)'),true);
+  h.run('escort.sunk=false;escort.x=flagship.x+790');assert.ok(h.run('blocksBoat(flagship,escort)'),'Priority must not remove collision protection');
+}
+
 // All warships arrive in the far rear band and follow camera expansion without teleporting.
 for(const wave of [9,11,13]){
   const h=harness();h.game.state.wave=wave;h.game.expandWorld();h.run('spawnWarship()');const ship=h.game.state.boats[0],top=h.game.state.bounds.top;

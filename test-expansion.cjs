@@ -21,10 +21,10 @@ for(const sunk of [false,true]){
   for(let i=0;i<700&&!rib.unloaded;i++){h.run('navigateBoat(state.boats[0],.05)');assert.equal(h.run('hullsOverlap(state.boats[0],state.boats[1],state.boats[0].x,state.boats[0].y,0)'),false);sideways=Math.max(sideways,Math.abs(rib.x-480))}
   assert.ok(sideways>50);assert.ok(rib.y>0,'Landing craft makes progress past the naval hull');h.run('draw()');
 }
-// Warships also make room for a smaller vessel in their route.
-h=harness();h.game.state.wave=9;h.run('spawnWarship()');ship=h.game.state.boats[0];Object.assign(ship,{x:150,y:-280,angle:-Math.PI/2,entering:false,patrolDirection:1,patrolY:-280});h.game.state.boats.push({id:901,kind:'boat',size:'landing',x:480,y:-280,angle:0,sunk:false,unloaded:false,hp:145,maxHp:145});let deviation=0;
-for(let i=0;i<700;i++){h.run('moveWarshipHull(state.boats[0],{x:900,y:-280},.05,45)');assert.equal(h.run('hullsOverlap(state.boats[0],state.boats[1],state.boats[0].x,state.boats[0].y,0)'),false);deviation=Math.max(deviation,Math.abs(ship.y+280))}
-assert.ok(deviation>25);assert.ok(ship.x>700,'Warship sails past a smaller hull');h.run('draw()');
+// A warship holds its course while a smaller live vessel clears its path.
+h=harness();h.game.state.wave=9;h.run('spawnWarship()');ship=h.game.state.boats[0];Object.assign(ship,{x:150,y:-280,angle:-Math.PI/2,entering:false,patrolDirection:1,patrolY:-280});h.game.state.boats.push({id:901,kind:'boat',size:'landing',x:480,y:-280,angle:0,sunk:false,unloaded:false,hp:145,maxHp:145,targetX:480,targetY:120,speed:40,seed:1});
+for(let i=0;i<700;i++){h.run('moveWarshipHull(state.boats[0],{x:900,y:-280},.05,45);navigateBoat(state.boats[1],.05)');assert.equal(h.run('hullsOverlap(state.boats[0],state.boats[1],state.boats[0].x,state.boats[0].y,0)'),false);assert.ok(Math.abs(ship.y+280)<.001)}
+assert.ok(ship.x>700,'Warship proceeds after the smaller hull gives way');h.run('draw()');
 
 // A giant carrier clears a wrecked destroyer and chooses a free offshore station.
 h=harness();h.game.state.wave=13;h.game.expandWorld();h.run('spawnWarship()');ship=h.game.state.boats[0];Object.assign(ship,{x:-1000,y:-1200,angle:-Math.PI/2,entering:false,patrolDirection:1,patrolY:-1200});h.game.state.boats.push({id:902,kind:'boat',naval:true,size:'destroyer',x:400,y:-1200,angle:-Math.PI/2,sunk:true,unloaded:true,hp:0,maxHp:4800});

@@ -25,6 +25,12 @@ function craftProfile(b){return navalProfiles[b.size]||craftProfiles[b.size]||cr
 function troopKind(w,i,commandos=false){return commandos?'commando':w>=4&&i%9===3?'engineer':w>=4&&i%9===5?'flamer':w>=3&&i%8===6?'rocket':w>=3&&i%5===0?'heavy':w>=2&&i%4===0?'grenadier':'rifle'}
 function defenceTargets(){return state.structures.concat(state.defenders).filter(d=>d.hp>0&&d.type!=='mine')}
 function blocksBoat(moving,other){return other!==moving&&!other.gone&&(other.naval||moving.naval||other.sunk||other.unloaded)&&!(other.sunk&&!other.naval&&craftProfile(moving).radius>craftProfile(other).radius)}
+function yieldsCourseTo(moving,other){
+  if(!blocksBoat(moving,other))return false;
+  if(other.sunk||other.unloaded)return true;
+  const rank=b=>({carrier:6,destroyer:5,frigate:4,heavy:3,landing:2,rib:1}[b.size]||2);
+  return rank(moving)<rank(other)||rank(moving)===rank(other)&&(moving.id||0)>(other.id||0);
+}
 function hullAxes(b){const a=b.angle||0;return [{x:Math.cos(a),y:Math.sin(a)},{x:-Math.sin(a),y:Math.cos(a)}]}
 function hullExtent(b,axis){const p=craftProfile(b),axes=hullAxes(b);return p.halfWidth*Math.abs(axes[0].x*axis.x+axes[0].y*axis.y)+p.halfLength*Math.abs(axes[1].x*axis.x+axes[1].y*axis.y)}
 function closestHullPoint(boat,point){const p=craftProfile(boat),axes=hullAxes(boat),dx=point.x-boat.x,dy=point.y-boat.y,x=clamp(dx*axes[0].x+dy*axes[0].y,-p.halfWidth,p.halfWidth),y=clamp(dx*axes[1].x+dy*axes[1].y,-p.halfLength,p.halfLength);return {x:boat.x+axes[0].x*x+axes[1].x*y,y:boat.y+axes[0].y*x+axes[1].y*y}}
@@ -39,7 +45,7 @@ function hullRouteIntersection(moving,target,obstacle){
 function hullWaypoint(b,target,dt){
   b.routeAge=(b.routeAge||0)+dt;if(b.routeWaypoint&&b.routeAge<.8&&dist(b,b.routeWaypoint)>5)return b.routeWaypoint;
   b.routeWaypoint=null;b.routeAge=0;const look=Math.min(1,(craftProfile(b).halfLength+500)/Math.max(1,dist(b,target))),ahead={x:b.x+(target.x-b.x)*look,y:b.y+(target.y-b.y)*look};let nearest=null;
-  for(const other of state.boats)if(blocksBoat(b,other)){const hit=hullRouteIntersection(b,ahead,other);if(hit&&(!nearest||hit.fraction<nearest.hit.fraction))nearest={other,hit}}
+  for(const other of state.boats)if(yieldsCourseTo(b,other)){const hit=hullRouteIntersection(b,ahead,other);if(hit&&(!nearest||hit.fraction<nearest.hit.fraction))nearest={other,hit}}
   if(!nearest)return target;
   const {other,hit}=nearest,p=craftProfile(b),candidates=[];
   for(const sx of [-1,1])for(const sy of [-1,1]){
@@ -60,7 +66,7 @@ function safeHullMove(b,x,y,angle=b.angle){
   b.angle=oldAngle+turn*fraction;b.x=oldX+(x-oldX)*fraction;b.y=oldY+(y-oldY)*fraction;return fraction;
 }
 function moveWarshipHull(ship,target,dt,speed){
-  const obstructions=state.boats.filter(other=>blocksBoat(ship,other));
+  const obstructions=state.boats.filter(other=>yieldsCourseTo(ship,other));
   if(obstructions.some(other=>hullsOverlap(ship,other,target.x,target.y,25))){
     const options=[];for(const other of obstructions){const clearance=hullExtent(ship,{x:0,y:1})+hullExtent(other,{x:0,y:1})+65;for(const side of [-1,1]){const point={x:target.x,y:other.y+side*clearance};if(point.y<state.bounds.top-300||!navalPoseWater(ship,point.x,point.y,ship.angle)||obstructions.some(o=>hullsOverlap(ship,o,point.x,point.y,20)))continue;options.push(point)}}
     options.sort((a,b)=>dist(ship,a)-dist(ship,b));if(options.length){target=options[0];ship.patrolY=target.y}
@@ -327,7 +333,7 @@ function dispatchSupply(d){
 }
 function fallenCrew(worker){
   if(worker.gone)return;worker.gone=true;bloodMark(worker.x,worker.y,1);particle(worker.x,worker.y,'blood',7);
-  state.bodies.push({x:worker.x,y:worker.y,angle:worker.angle,kind:'defender',crawlLeft:0,speed:0,phase:0,bleedTimer:0});
+  fallenSoldier({...worker,kind:'defender',id:worker.id||1});
 }
 function updateSupportCrews(dt){
   for(const worker of state.supportCrews){
@@ -455,6 +461,12 @@ function bloodMark(x,y,amount=1){
   if(state.blood.length>=2200)state.blood.shift();state.blood.push({x,y,age:0,life:rand(300,480),spots});particle(x,y,'blood',amount*5);
 }
 function drawBlood(){const c=ctx;for(const stain of state.blood){const soak=clamp(stain.age/100,0,1);c.globalAlpha=.72*(1-stain.age/stain.life);c.fillStyle=soak<.25?'#924b43':soak<.7?'#805046':'#745746';for(const p of stain.spots)c.fillRect(stain.x+p.x,stain.y+p.y,p.w+soak,p.h+soak)}c.globalAlpha=1}
+function fallenSoldier(e){
+  const injured=Math.random()<.24,limb=injured?Math.floor(rand(0,4)):-1;
+  const body={x:e.x,y:e.y,angle:e.angle||0,kind:e.kind,crawlLeft:injured?0:e.id%3===0?rand(3,8):0,speed:rand(2,5),phase:rand(0,TAU),bleedTimer:0,missingLimb:limb,writheLeft:injured?rand(2.5,6):0,bloodSeed:e.id||1};
+  if(injured){body.severed={x:e.x+rand(-20,20),y:e.y+rand(-17,17),angle:rand(0,TAU)};bloodMark(e.x,e.y,rand(2,4))}
+  state.bodies.push(body);return body;
+}
 function boatScuff(b,dt){
   if(isWater(b.x,b.y+12))return;b.scuffTimer=(b.scuffTimer||0)-dt;if(b.scuffTimer>0)return;b.scuffTimer=.16;b.scuffStamps=(b.scuffStamps||0)+1;
   sc.save();sc.beginPath();sc.moveTo(state.bounds.left,H);sc.lineTo(state.bounds.right,H);for(let x=state.bounds.right;x>=state.bounds.left;x-=8)sc.lineTo(x,shoreY(x)+2);sc.closePath();sc.clip();sc.translate(b.x,b.y);sc.rotate(b.angle);
@@ -483,7 +495,7 @@ function explosion(x,y,r,damage,owner='player',sourceId=null){
 function hurt(e,amount,source=null){
   if(e.kind==='boat'){damageBoat(e,amount,source);return}if(e.hp<=0||e.crashing)return;
   e.hp-=amount;e.hit=.09;e.suppressedUntil=state.t+1.6;
-  if(!['tank','bike','gunship','plane'].includes(e.kind))bloodMark(e.x,e.y,e.hp<=0?2:1);
+  if(!['tank','bike','gunship','plane'].includes(e.kind)){e.bloodiness=clamp((e.bloodiness||0)+rand(.2,.55),0,1);bloodMark(e.x+rand(-3,3),e.y+rand(-3,3),e.hp<=0?rand(2,4):rand(.7,2))}
   if(e.hp>0){if(!['tank','bike','gunship','plane'].includes(e.kind)&&e.hp<e.maxHp*.32&&e.id%3===0)e.wounded=true;return}
   state.kills++;state.money+=e.kind==='tank'?25:e.kind==='bike'?10:e.kind==='gunship'?40:e.kind==='heavy'||e.kind==='commando'?6:3;
   creditKills(source);
@@ -497,7 +509,7 @@ function hurt(e,amount,source=null){
   }else if(e.kind==='tank'||e.kind==='bike'){
     e.hp=1;e.crashing=true;e.crashLeft=rand(1.6,2.4);e.crashSpeed=e.kind==='tank'?62:96;e.crashAngle=e.angle;e.cover=null;particle(e.x,e.y,'fire',12);bang(true);
   }else{
-    particle(e.x,e.y,'dust',8);particle(e.x,e.y,'gloop',7);state.bodies.push({x:e.x,y:e.y,angle:e.angle||0,kind:e.kind,crawlLeft:e.id%3===0?rand(3,8):0,speed:rand(2,5),phase:rand(0,TAU),bleedTimer:0});
+    particle(e.x,e.y,'dust',8);particle(e.x,e.y,'gloop',7);fallenSoldier(e);
   }
 }
 function spawnBoat(){
@@ -505,10 +517,14 @@ function spawnBoat(){
   let tx=s.bounds.left+70+r()*(s.bounds.width-140),ty=shoreY(tx)+rand(24,103),angle=rand(-turn,turn);
   for(let n=0;n<12&&s.boats.some(b=>blocksBoat(manifest,b)&&Math.hypot(b.x-tx,b.y-ty)<profile.radius+craftProfile(b).radius+8);n++){tx=clamp(tx+rand(-120,120),s.bounds.left+50,s.bounds.right-50);ty=shoreY(tx)+rand(24,122)}
   const sy=s.bounds.top-60;
+  const offshoreDrop=!manifest.vehicle&&manifest.size!=='heavy'&&Math.random()<.28;
+  if(offshoreDrop)ty=shoreY(tx)-profile.halfLength-rand(40,65);
   s.boats.push({id:++s.uid,kind:'boat',size:manifest.size,radius:profile.radius,x:tx+Math.tan(angle)*(ty-sy),y:sy,targetX:tx,targetY:ty,angle,hp:profile.hp,maxHp:profile.hp,unloaded:false,disembarked:false,men:manifest.men,commandos:manifest.commandos,vehicle:manifest.vehicle,vehicleDeployed:false,speed:rand(profile.minSpeed,profile.maxSpeed),seed:i,damaged:false,sunk:false,water:false,smokeUntil:0,unloadTimer:0,remaining:manifest.men});
+  s.boats[s.boats.length-1].offshoreDrop=offshoreDrop;
   if(p.gunships&&(i===1||i===Math.floor(p.boats/2)))spawnHelicopter(i);
 }
 function navigateBoat(b,dt){
+  if(b.offshoreDrop&&dist(b,{x:b.targetX,y:b.targetY})<15){b.unloaded=true;b.unloadTimer=0;emitWake(b,dt);return}
   const p=craftProfile(b),obstacles=state.boats.filter(other=>blocksBoat(b,other));
   b.navigationAge=(b.navigationAge||0)+dt;
   const navigatingNaval=obstacles.some(other=>other.naval),detour=navigatingNaval?hullWaypoint(b,{x:b.targetX,y:b.targetY},dt):{x:b.targetX,y:b.targetY};
@@ -625,7 +641,7 @@ function updateDefenders(dt){
     tent.spawnTimer-=dt;const living=state.defenders.filter(e=>e.tentId===tent.id&&e.hp>0);
     if(tent.spawnTimer<=0&&living.length<troopLimit()){const slot=Array.from({length:troopLimit()},(_,i)=>i).find(i=>!living.some(e=>e.slot===i)),x=clamp(tent.x+(slot-(troopLimit()-1)/2)*25,state.bounds.left+24,state.bounds.right-24);state.defenders.push({id:++state.uid,kind:'defender',tentId:tent.id,slot,x:tent.x,y:tent.y+12,hp:65*(1+researchRank('troop_hp')*.1),maxHp:65*(1+researchRank('troop_hp')*.1),speed:70*(1+researchRank('troop_speed')*.1),cool:.1,aimAngle:-Math.PI/2,angle:-Math.PI/2,stationX:x,stationY:beachheadY(x)+16});tent.spawnTimer=researchRank('rapid_replacements')&&living.length+1<troopLimit()/2?2:4}
   }
-  for(const e of state.defenders){if(e.hp<=0){if(!e.dead){e.dead=true;state.bodies.push({x:e.x,y:e.y,angle:e.angle,kind:'defender',crawlLeft:0,speed:0,phase:0,bleedTimer:0});bloodMark(e.x,e.y)}continue}
+  for(const e of state.defenders){if(e.hp<=0){if(!e.dead){e.dead=true;fallenSoldier(e);bloodMark(e.x,e.y)}continue}
     if(e.burnLeft>0){e.burnLeft-=dt;e.hp-=dt*12;if(Math.random()<dt*12)particle(e.x,e.y,'fire',2)}
     e.cool-=dt;e.muzzleFlash=Math.max(0,(e.muzzleFlash||0)-dt);const dx=e.stationX-e.x,dy=e.stationY-e.y,distance=Math.hypot(dx,dy);if(distance>3){const step=Math.min(distance,e.speed*dt);e.x+=dx/distance*step;e.y+=dy/distance*step;e.angle=Math.atan2(dy,dx)}
     const target=state.enemies.filter(a=>a.hp>0&&!a.crashing&&!airTarget(a)&&dist(e,a)<230+researchRank('troop_range')*10).sort((a,b)=>dist(e,a)-dist(e,b))[0];
@@ -682,7 +698,16 @@ function unloadTroop(b){
   e.transportId=b.id;
   e.disperseUntil=state.t+(e.survivalStyle==='direct'?.5:rand(1.2,2.4));
   e.rallyX=clamp(b.x+(i/Math.max(1,b.men-1)-.5)*spread+rand(-18,18),state.bounds.left+18,state.bounds.right-18);e.rallyY=e.y+rand(35,85);e.usedCoverIds=[];
-  b.remaining--;if(b.remaining<=0)b.disembarked=true;particle(b.x,b.y+30,'dust',3);
+  if(b.offshoreDrop){e.y=Math.min(e.y,shoreY(e.x)-rand(26,52));e.wading=true;e.wadeTargetX=clamp(b.x+(i/Math.max(1,b.men-1)-.5)*rand(280,440)+rand(-25,25),state.bounds.left+20,state.bounds.right-20);e.disperseUntil=state.t+8;particle(e.x,e.y,'water',4)}
+  b.remaining--;if(b.remaining<=0){b.disembarked=true;if(b.offshoreDrop){b.departing=true;b.routeWaypoint=null}}particle(e.x,e.y,b.offshoreDrop?'foam':'dust',3);
+}
+function departLandingBoat(b,dt){
+  b.departureAge=(b.departureAge||0)+dt;
+  if(!b.exitTarget)b.exitTarget={x:clamp(b.x+(b.id%2?180:-180),state.bounds.left+60,state.bounds.right-60),y:state.bounds.top-140};
+  const target=hullWaypoint(b,b.exitTarget,dt),dx=target.x-b.x,dy=target.y-b.y,d=Math.hypot(dx,dy),desired=Math.atan2(-dx,dy);
+  b.angle+=clamp(angleDiff(desired,b.angle),-dt*.85,dt*.85);
+  const step=Math.min(b.speed*.9*dt,d);safeHullMove(b,b.x-Math.sin(b.angle)*step,b.y+Math.cos(b.angle)*step);emitWake(b,dt);
+  if(b.y<state.bounds.top-85||b.departureAge>90)b.gone=true;
 }
 function unloadVehicle(b){
   const tank=b.vehicle==='tank',exit=craftProfile(b).halfLength+32;
@@ -913,7 +938,10 @@ function update(dt){
   Object.assign(mouse,worldPoint(mouse.sx,mouse.sy));
   for(const p of s.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.kind!=='smoke'){p.vx*=Math.pow(p.kind==='water'||p.kind==='foam'?.6:.1,dt);p.vy+=(p.kind==='water'||p.kind==='foam'?240:35)*dt}else{p.size+=dt*3;p.vx+=dt*2}}
   for(const stain of s.blood)stain.age+=dt;s.blood=s.blood.filter(stain=>stain.age<stain.life);
-  for(const body of s.bodies)if(body.crawlLeft>0){body.crawlLeft=Math.max(0,body.crawlLeft-dt);body.x+=Math.cos(body.angle)*body.speed*dt;body.y+=Math.sin(body.angle)*body.speed*dt;body.bleedTimer-=dt;if(body.bleedTimer<=0){bloodMark(body.x,body.y,1);body.bleedTimer=.9}}
+  for(const body of s.bodies){
+    if(body.crawlLeft>0){body.crawlLeft=Math.max(0,body.crawlLeft-dt);body.x+=Math.cos(body.angle)*body.speed*dt;body.y+=Math.sin(body.angle)*body.speed*dt;body.bleedTimer-=dt;if(body.bleedTimer<=0){bloodMark(body.x,body.y,1);body.bleedTimer=.9}}
+    if(body.writheLeft>0){body.writheLeft=Math.max(0,body.writheLeft-dt);body.sprayTimer=(body.sprayTimer||0)-dt;if(body.sprayTimer<=0){body.sprayTimer=rand(.22,.45);const a=body.angle+(body.missingLimb%2?1:-1)*Math.PI/2;particle(body.x+Math.cos(a)*4,body.y+Math.sin(a)*4,'blood',rand(3,7));bloodMark(body.x+Math.cos(a)*rand(4,16),body.y+Math.sin(a)*rand(4,16),.5)}}
+  }
   for(const fire of s.fires){fire.life-=dt;if(Math.random()<dt*7*fire.intensity)particle(fire.x+rand(-7,7),fire.y+rand(-5,5),'smoke',2);if(fire.life>6&&Math.random()<dt*3)particle(fire.x+rand(-5,5),fire.y,'fire',1)}
   s.fires=s.fires.filter(f=>f.life>0);s.fieldworks=s.fieldworks.filter(w=>w.hp>0&&(w.complete||s.t-w.created<8));
   s.particles=s.particles.filter(p=>p.life>0);for(const q of s.shots)q.life-=dt;s.shots=s.shots.filter(q=>q.life>0);
@@ -934,6 +962,7 @@ function update(dt){
   for(const b of s.boats){
     if(b.sunk)continue;
     if(b.naval){updateWarship(b,dt);continue}
+    if(b.departing){departLandingBoat(b,dt);continue}
     if(!b.unloaded){
       navigateBoat(b,dt);
     }else if(!b.disembarked){b.unloadTimer-=dt;if(b.unloadTimer<=0){unloadTroop(b);b.unloadTimer=b.commandos?.09:rand(.12,.25)}}
@@ -950,6 +979,12 @@ function update(dt){
     }
     if(e.airborne){e.airTime+=dt;const f=clamp(e.airTime/e.airDuration,0,1);e.x=e.dropX+(e.landX-e.dropX)*f;e.y=e.dropY+(e.landY-e.dropY)*f;if(f>=1){e.airborne=false;particle(e.x,e.y,'dust',7)}continue}
     if(e.kind==='tank'||e.kind==='bike'){updateVehicle(e,dt);continue}
+    if(e.wading){
+      const tx=e.wadeTargetX??e.x;moveTroop(e,tx,Math.max(e.y+20,shoreY(tx)+30),dt,e.speed*.55,true);
+      e.splashClock=(e.splashClock||0)-dt;if(e.splashClock<=0){particle(e.x,e.y+3,'foam',3);e.splashClock=rand(.3,.6)}
+      if(e.y>shoreY(e.x)+12){e.wading=false;e.rallyX=tx;e.rallyY=e.y+rand(45,90);e.disperseUntil=s.t+rand(2,4);e.progressY=e.y;e.progressAt=s.t}
+      continue;
+    }
     let nearest=null,nd=Infinity;for(const d of defenceTargets()){const ds=dist(e,d);if(ds<nd){nd=ds;nearest=d}}
     const building=e.kind==='rocket'?rocketAI(e,nearest,nd,dt):e.kind==='engineer'&&engineerAI(e,nearest,dt);
     if(!building)infantryAI(e,nearest,nd,dt);
@@ -1041,10 +1076,36 @@ function navalArtwork(ship){
       for(const side of [-1,1])for(let yy=-90;yy<70;yy+=52){const xx=side<0?-75:49;shipDeckBox(c,xx,yy,25,38,'#a3a98b');c.fillStyle='#324e43';for(let k=0;k<3;k++)c.fillRect(xx+4,yy+5+k*9,17,4)}
       for(let xx=-43;xx<42;xx+=21)for(let yy=81;yy<122;yy+=20){shipDeckBox(c,xx,yy,17,16,'#728876');c.fillStyle='#233f37';c.fillRect(xx+4,yy+4,8,6)}
       for(const side of [-1,1]){const xx=side*31;c.strokeStyle='#263f37';c.lineWidth=3;c.beginPath();c.moveTo(xx,250);c.lineTo(xx*.5,293);c.stroke();c.fillStyle='#a9b295';c.fillRect(xx-4,251,8,14);c.fillRect(xx-8,259,16,3)}
+      // Stepped bridge wings, armoured citadel, service boats and exposed machinery.
+      for(const side of [-1,1]){
+        shipDeckBox(c,side<0?-72:43,-77,29,38,'#83988d');
+        c.fillStyle='#203f40';for(let k=0;k<4;k++)c.fillRect((side<0?-68:47)+k*5,-73,3,7);
+        shipDeckBox(c,side<0?-72:50,4,22,61,'#536b62');
+        c.fillStyle='#b5b69a';c.beginPath();c.ellipse(side*61,31,7,23,0,0,TAU);c.fill();c.fillStyle='#304e48';c.fillRect(side*61-3,13,6,35);
+        c.strokeStyle='#b4bea4';c.lineWidth=2;c.beginPath();c.moveTo(side*46,9);c.lineTo(side*75,36);c.lineTo(side*46,61);c.stroke();
+        for(const yy of [-155,143]){shipDeckBox(c,side*57-9,yy,18,20,'#70877b');c.fillStyle='#273f39';c.fillRect(side*57-5,yy+4,10,12)}
+        for(let yy=-170;yy<165;yy+=15){c.fillStyle='#c2c5a7';c.fillRect(side*80,yy,2,5)}
+      }
+      shipDeckBox(c,-35,-63,70,29,'#a0afa0');shipDeckBox(c,-26,-58,52,18,'#bdc2aa');
+      c.fillStyle='#27494a';for(let xx=-22;xx<24;xx+=8)c.fillRect(xx,-56,5,6);
+      for(const yy of [-14,37]){shipDeckBox(c,-22,yy,44,32,'#5c7469');shipDeckBox(c,-17,yy+3,34,23,'#a3ab94');c.fillStyle='#203631';c.fillRect(-12,yy+7,24,14);c.fillStyle='#4d5b4c';for(let xx=-10;xx<12;xx+=5)c.fillRect(xx,yy+8,2,12)}
+      for(let yy=-193;yy<240;yy+=37){c.fillStyle='#b7b89a';c.fillRect(-40,yy,5,8);c.fillStyle='#3b5548';c.fillRect(-39,yy+2,3,4)}
+      c.strokeStyle='#b2bea9';c.lineWidth=2;c.beginPath();c.moveTo(0,-150);c.lineTo(-33,-112);c.lineTo(33,-112);c.closePath();c.moveTo(0,-150);c.lineTo(0,-94);c.moveTo(-29,-126);c.lineTo(29,-126);c.stroke();
+      for(const yy of [155,178]){shipDeckBox(c,-32,yy,64,15,'#8d9c87');c.fillStyle='#304d43';for(let xx=-27;xx<28;xx+=10)c.fillRect(xx,yy+4,6,7)}
     }else{shipDeckBox(c,-12,-20,24,29,'#899b89');c.fillStyle='#234944';c.fillRect(-8,-17,5,5);c.fillRect(3,-17,5,5)}
   }
   for(const side of [-1,1])for(let yy=-l+30;yy<l*.56;yy+=carrier?110:destroyer?78:34){const xx=side*(w-(carrier?14:8));c.fillStyle='#c5baa0';c.fillRect(xx-3,yy,6,15);c.fillStyle='#526959';c.fillRect(xx-2,yy+4,4,5)}
   c.restore();navalArtworkCache.set(key,art);return art;
+}
+function drawNavalGun(c,b,turret){
+  const firing=turret.flashUntil>state.t&&!b.sunk,recoil=firing?3:0;
+  c.fillStyle='#172c2b99';c.beginPath();c.ellipse(3,4,16,15,0,0,TAU);c.fill();
+  c.fillStyle='#364e47';c.beginPath();c.arc(0,0,14,0,TAU);c.fill();c.strokeStyle='#a4b09b';c.lineWidth=1;c.stroke();
+  for(let i=0;i<10;i++){const a=i*TAU/10;c.fillStyle='#b2b69b';c.fillRect(Math.cos(a)*12-1,Math.sin(a)*12-1,2,2)}
+  c.fillStyle='#263e38';c.beginPath();c.moveTo(-12,-9);c.lineTo(-6,-13);c.lineTo(8,-11);c.lineTo(13,-7);c.lineTo(13,7);c.lineTo(8,11);c.lineTo(-6,13);c.lineTo(-12,9);c.closePath();c.fill();
+  c.fillStyle='#899d91';c.fillRect(-9,-8,18,16);c.fillStyle='#bac4aa';c.fillRect(-8,-9,15,3);c.fillStyle='#546e62';c.fillRect(-9,6,18,3);c.fillStyle='#c1c5a7';c.fillRect(-5,-4,6,7);c.fillStyle='#3b5549';c.fillRect(-4,-3,4,5);
+  c.fillStyle='#334b42';for(let i=0;i<3;i++)c.fillRect(-8,-5+i*4,2,2);
+  for(const y of b.size==='destroyer'?[-7,0,7]:[-5,5]){c.fillStyle='#30473e';c.fillRect(5-recoil,y-3,9,6);c.fillStyle='#738b7e';c.fillRect(11-recoil,y-2,18,4);c.fillStyle='#cad0b5';c.fillRect(13-recoil,y-2,15,1);c.fillStyle='#354c43';c.fillRect(27-recoil,y-2,3,4);if(firing){c.fillStyle='#ffc075';c.fillRect(30-recoil,y-4,12,8);c.fillStyle='#fff0bf';c.fillRect(31-recoil,y-1,18,2)}}
 }
 function drawWarship(b){
   const c=ctx,p=craftProfile(b),scale=p.scale||1,w=p.halfWidth,l=p.halfLength,health=clamp((b.hp??p.hp)/(b.maxHp||p.hp),0,1),settled=clamp((b.roundsOld||0)/3,0,1);c.save();c.translate(b.x,b.y);c.rotate(b.angle);c.globalAlpha=b.sunk?.7-settled*.3:1;c.drawImage(navalArtwork(b),-w-48,-l-52);c.save();navalHullPath(c,w-5,l-5);c.clip();
@@ -1055,7 +1116,7 @@ function drawWarship(b){
     const radar=b.size==='carrier'?{x:153,y:-230,r:25}:b.size==='destroyer'?{x:0,y:-131,r:16}:{x:0,y:-30,r:7};c.save();c.translate(radar.x,radar.y);c.rotate(state.t*.65+(b.id||0));c.fillStyle='#c1c9a7';c.fillRect(-radar.r,-2,radar.r*2,4);c.fillStyle='#3c5c4b';c.fillRect(-radar.r+3,-1,radar.r*2-6,2);c.restore();c.fillStyle='#c5cbb1';c.fillRect(radar.x-3,radar.y-3,6,6);
     const blink=.55+Math.sin(state.t*2+(b.id||0))*.2;c.globalAlpha=blink;c.fillStyle='#da8770';c.fillRect(-w+9,-l*.2,5,7);c.fillStyle='#a2d3ac';c.fillRect(w-14,-l*.2,5,7);c.globalAlpha=1;
   }c.restore();c.restore();
-  for(const turret of b.turrets||[]){const point=navalTurretPoint(b,turret),gunScale=b.size==='carrier'?scale*.65:scale;c.save();c.translate(point.x,point.y);c.rotate(turret.heading);c.scale(gunScale,gunScale);c.globalAlpha=b.sunk?.45:1;c.fillStyle='#283e37';c.beginPath();c.arc(0,0,11,0,TAU);c.fill();c.fillStyle='#889886';c.fillRect(-8,-9,16,18);c.fillStyle='#c0c5a5';c.fillRect(0,-5,24,4);c.fillRect(0,2,24,4);if(turret.flashUntil>state.t&&!b.sunk){c.fillStyle='#ffd38a';c.fillRect(22,-8,14,16);c.fillStyle='#fff0b9';c.fillRect(25,-3,20,6)}c.restore()}
+  for(const turret of b.turrets||[]){const point=navalTurretPoint(b,turret),gunScale=b.size==='carrier'?scale*.65:scale;c.save();c.translate(point.x,point.y);c.rotate(turret.heading);c.scale(gunScale,gunScale);c.globalAlpha=b.sunk?.45:1;drawNavalGun(c,b,turret);c.restore()}
   if(!b.sunk&&b.hp<b.maxHp){const width=100/state.zoom;c.fillStyle='#172c23';c.fillRect(b.x-width/2,b.y+p.halfWidth+20,width,4/state.zoom);c.fillStyle='#d6ba88';c.fillRect(b.x-width/2,b.y+p.halfWidth+20,width*Math.max(0,b.hp/b.maxHp),4/state.zoom)}
 }
 function drawLighting(){
@@ -1285,6 +1346,8 @@ function drawEnemy(e){
     if(e.kind==='rocket'){c.fillStyle='#a7b3a5';c.fillRect(-3,-9,6,3)}
     if(e.kind==='shock'){c.fillStyle='#34495a';c.fillRect(-4,-4,8,7);c.fillStyle='#c2cec1';c.fillRect(-3,-9,6,3);c.fillStyle='#bd7555';c.fillRect(-4,-2,2,3)}
   }
+  if(e.bloodiness){const r=seeded((e.id||1)*831);for(let i=0;i<Math.ceil(e.bloodiness*7);i++){c.fillStyle=i%2?'#a04a3e':'#623b35';c.fillRect(Math.floor(r()*7)-3,Math.floor(r()*11)-5,1+Math.floor(r()*2),2)}}
+  if(e.wading){c.fillStyle='#3c737b';c.globalAlpha=.9;c.fillRect(-7,3,14,7);c.globalAlpha=1;c.strokeStyle='#a7cecb';c.lineWidth=1;c.beginPath();c.ellipse(0,3,8+Math.sin(state.t*5+e.id),3,0,0,TAU);c.stroke()}
   c.restore();
   if(!['tank','bike','gunship','plane'].includes(e.kind)){
     c.save();c.translate(e.x,e.y);c.rotate(e.aimAngle??e.angle);c.fillStyle='#283e32';c.fillRect(4,-1,9,2);
@@ -1295,10 +1358,12 @@ function drawEnemy(e){
   }
 }
 function drawBody(body){
-  const c=ctx;c.save();c.translate(body.x,body.y);c.rotate(body.angle-Math.PI/2);
-  const alive=body.crawlLeft>0,step=alive?Math.sin(state.t*8+body.phase)*2:0;
+  const c=ctx;if(body.severed){c.save();c.translate(body.severed.x,body.severed.y);c.rotate(body.severed.angle);c.fillStyle='#694036';c.fillRect(-3,-4,6,9);c.fillStyle='#4c5a44';c.fillRect(-2,-3,4,7);c.fillStyle='#aa5444';c.fillRect(-2,-4,4,2);c.restore()}
+  c.save();c.translate(body.x,body.y);const writhing=body.writheLeft>0;c.rotate(body.angle-Math.PI/2+(writhing?Math.sin(state.t*13+body.phase)*.12:0));
+  const alive=body.crawlLeft>0,step=writhing?Math.sin(state.t*17+body.phase)*2.5:alive?Math.sin(state.t*8+body.phase)*2:0;
   c.fillStyle='#394c3b55';c.fillRect(-5,-5,11,14);c.fillStyle=body.kind==='commando'?'#334c45':body.kind==='grenadier'?'#7c7350':'#666e50';c.fillRect(-3,-4,7,8);
-  c.fillStyle='#354a3c';c.fillRect(-5,3+step,3,6);c.fillRect(3,3-step,3,6);c.fillRect(-6,-5-step,3,5);c.fillRect(5,-5+step,3,5);
+  c.fillStyle='#354a3c';const limbs=[[-5,3+step,3,6],[3,3-step,3,6],[-6,-5-step,3,5],[5,-5+step,3,5]];for(let i=0;i<4;i++)if(body.missingLimb!==i)c.fillRect(...limbs[i]);else{c.fillStyle='#a44e40';c.fillRect(limbs[i][0],i<2?3:-3,3,3);c.fillStyle='#354a3c'}
+  const r=seeded(body.bloodSeed||17);for(let i=0;i<5;i++){c.fillStyle=i%2?'#984a3f':'#633a31';c.fillRect(r()*7-3,r()*7-4,2,2)}
   c.fillStyle='#a89d76';c.fillRect(-1,-8,4,4);c.fillStyle=body.kind==='commando'?'#a16a55':'#5c6e54';c.fillRect(-2,-9,6,3);c.restore();
 }
 function draw(){

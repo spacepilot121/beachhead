@@ -154,3 +154,10 @@ The game uses HTML Canvas, procedural pixel graphics and Web Audio. Everything r
 For browser hosting, upload the generated `index.html` to a static website host such as GitHub Pages. No server, database, external scripts or asset downloads are required to play. Each player's research remains in that browser's local storage; use Export Progress to move a save to a different device or address.
 
 This is a mechanics prototype, not a finished Steam build. It has permanent browser progression but no cloud save, Steam integration, desktop packaging, final art or historical simulation. A desktop release would need packaging, settings, broader content and balancing, followed by Steamworks integration. The current rendering and simulation can be used to explore the game before committing to that production work.
+
+
+The battlefield now uses the available browser height, with the title, sound and pause controls below Speed. Larger live ships keep their route while smaller vessels steer clear. Naval wrecks remain obstacles and collision checks still apply. Destroyers have stepped bridge wings, service boats, exposed machinery and detailed triple barrel gunhouses.
+
+Wounded infantry gain varied blood stains. Around a quarter of fallen soldiers have a limb injury, with a detached limb, a brief writhing animation and intermittent blood spray. Bleeding stops after a few seconds; bodies and limbs remain, and blood slowly soaks into the ground. These effects do not create extra kills or block intensity progression.
+
+Some RIBs and troop landing craft now stop just offshore to unload in shallow water, then turn and depart. Troops wade more slowly with splashes and partially submerged legs, fan out towards separate shore targets, then resume their normal advance. Heavy craft and vehicle transports continue to beach normally.

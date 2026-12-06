@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const {harness}=require('./test-harness.cjs');
+const h=harness();h.isolate();
+h.run(`globalThis.originalRandom=Math.random;Math.random=()=>.1;
+  globalThis.casualty=fallenSoldier({id:3,x:480,y:450,angle:1,kind:'rifle'});
+  Math.random=()=>.9;fallenSoldier({id:4,x:510,y:470,angle:2,kind:'commando'});Math.random=originalRandom`);
+assert.ok(h.run('casualty.missingLimb>=0&&casualty.missingLimb<4&&casualty.severed&&casualty.writheLeft>0'));
+assert.equal(h.game.state.bodies[1].missingLimb,-1);
+const kills=h.game.state.kills,bodies=h.game.state.bodies.length;
+h.game.step(.1);assert.ok(h.game.state.particles.some(p=>p.kind==='blood'));assert.ok(h.game.state.blood.length>1);h.run('draw()');
+for(let i=0;i<140;i++)h.game.step(.05);
+assert.equal(h.run('casualty.writheLeft'),0);assert.equal(h.game.state.kills,kills);assert.equal(h.game.state.bodies.length,bodies);
+const stains=h.game.state.blood.length;h.game.step(1);assert.equal(h.game.state.blood.length,stains,'Bleeding must stop after the brief animation');h.run('draw()');
+h.run(`globalThis.soldier={id:99,kind:'rifle',x:450,y:450,hp:100,maxHp:100,angle:1,weave:0};hurt(soldier,10);drawEnemy(soldier)`);
+assert.ok(h.run('soldier.bloodiness>0&&soldier.hp===90'));
+console.log('PASS: varied casualty injuries, detached limbs, brief writhing and bleeding, permanent bodies, bounded blood effects and visible blood on wounded soldiers.');
