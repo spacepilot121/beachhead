@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict");
 const {harness}=require("./test-harness.cjs");
 let h=harness();
-assert.equal(h.run('RESEARCH.length'),72);assert.ok(h.run('RESEARCH.reduce((sum,n)=>sum+n.max,0)')>250);
+assert.equal(h.run('RESEARCH.length'),74);assert.ok(h.run('RESEARCH.reduce((sum,n)=>sum+n.max,0)')>250);
 assert.equal(h.game.state.wave,1);assert.equal(h.game.state.money,1200);assert.equal(h.game.state.frontIndex,0);
 h.ready();h.isolate();h.game.state.wave=3;h.game.state.kills=40;h.game.state.elapsed=100;h.game.state.hp=0;h.game.step(.02);
 assert.equal(h.game.state.phase,'over');assert.equal(h.game.state.frontIndex,0);assert.ok(h.game.state.techOpen);assert.equal(h.run('profile.points'),15);assert.equal(h.run('profile.runs'),1);assert.equal(h.run('profile.bestWave'),3);assert.equal(h.element('techScreen').classList.contains('hidden'),false);
@@ -29,4 +29,4 @@ const profile2=h.saved.get('beachhead.research.v1'),loaded2=harness(profile2);as
 // Save validation, blocked storage and backup import validation preserve playable state.
 h=harness('{broken');assert.equal(h.run('profile.points'),0);assert.ok(h.run('storageWarning').length);assert.equal(h.game.state.phase,'build');assert.throws(()=>h.run('cleanProfile({version:9})'));
 h=harness();h.run('profile.points=20');h.storage.setItem=()=>{throw Error('Storage disabled')};assert.ok(h.run("buyResearch('starting_supplies')"));assert.equal(h.run('profile.ranks.starting_supplies'),1);assert.ok(h.run('storageWarning').includes('Export'));h.game.reset();assert.equal(h.game.state.money,1300);
-console.log('PASS: 72 node research map, permanent save reload, defeat rewards once, prerequisites and escalating costs, starting stars with combat promotions, class discounts, one auto reload roll per magazine, physical supply crews, deployment snapshots, level and mission unlocks, research pause and storage recovery.');
+console.log('PASS: 74 node research map, permanent save reload, defeat rewards once, prerequisites and escalating costs, starting stars with combat promotions, class discounts, one auto reload roll per magazine, physical supply crews, deployment snapshots, level and mission unlocks, research pause and storage recovery.');

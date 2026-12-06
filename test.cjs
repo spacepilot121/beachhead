@@ -360,10 +360,10 @@ assert.equal(job.constructing,false);assert.equal(job.buildProgress,1);assert.eq
 game.step(5);assert.equal(game.state.builders.length,0,'Crews leave the map after construction');
 game.state.enemies=[trainingTarget];game.step(.2);assert.ok(job.ammo<job.maxAmmo,'Finished gun becomes operational');
 
-// Every building type is built by its assigned crew, including mines and tank traps.
+// Emplacements need crews; emergency barriers and mines deploy immediately.
 for(const type of ['sniper','arty','aa','wall','trap','mine']){
   reset();game.state.wave=5;game.state.tool=type;game.place(480,type==='mine'||type==='trap'?300:type==='wall'?400:560);const site=game.state.structures[0];
-  assert.ok(site.constructing);assert.ok(game.state.builders.length>=2);game.step(20);assert.equal(site.constructing,false,type+' completes construction');run('draw()');
+  if(['wall','trap','mine'].includes(type)){assert.equal(site.constructing,false);assert.equal(game.state.builders.length,0)}else{assert.ok(site.constructing);assert.ok(game.state.builders.length>=2);game.step(20);assert.equal(site.constructing,false,type+' completes construction')}run('draw()');
 }
 
 // Cancelling or losing a work site sends its crew home rather than leaving a stuck job.

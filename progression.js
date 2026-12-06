@@ -33,7 +33,7 @@ for(const [branch,label] of [['mg','Pillbox'],['arty','Artillery'],['aa','Flak']
   researchNode(branch,branch+'_armour','Reinforced positions','Positions have 10% more health per rank.',9);
   researchNode(branch,branch+'_reload','Loading drills','Crew loading work takes 8% less time per rank.',10);
 }
-researchNode('engineering','wall_cost','Precast concrete','Walls cost 5% less per rank.',3,5,[]);
+researchNode('engineering','wall_cost','Wall reserves','Receive one additional emergency wall drop per wave per rank.',3,5,[]);
 researchNode('engineering','wall_hp','Reinforced walls','Walls have 15% more health per rank.',4);
 researchNode('engineering','mine_damage','Shaped charges','Mines deal 12% more damage per rank.',5);
 researchNode('engineering','mine_charges','Dense minefields','Each minefield has one extra charge per rank.',6,3);
@@ -67,12 +67,14 @@ researchRequires('mine_damage');researchRequires('mine_charges','mine_damage');r
 researchRequires('troop_damage','tent_cost');researchRequires('troop_range','troop_damage');researchRequires('troop_speed','troop_hp');researchRequires('troop_capacity','troop_speed');researchRequires('troop_fire','troop_range');researchRequires('tent_hp','troop_capacity');
 researchNode('logistics','emergency_reserves','Emergency reserves','Once per run, dropping below 25% line health grants 200 supplies and dispatches crews to every gun needing ammunition.',24,1,[{id:'global_auto',rank:1},{id:'wave_supplies',rank:2}]);
 researchNode('mg','crossfire','Interlocking fire','Pillboxes deal 20% more damage when another operational pillbox also covers their target.',24,1,[{id:'mg_stars',rank:2},{id:'mg_auto',rank:1}]);
-researchNode('arty','cluster_shells','Cluster shells','Artillery blast radius grows by 35%, making each shell cover more of the beach.',26,1,[{id:'arty_stars',rank:1},{id:'arty_ammo',rank:2}]);
+researchNode('arty','cluster_shells','Cluster shells','Artillery blast radius grows by 35%, making each shell cover more of the sea.',26,1,[{id:'arty_stars',rank:1},{id:'arty_ammo',rank:2}]);
 researchNode('aa','proximity_fuses','Proximity fuses','Flak hits also deal 30% damage to other airborne targets within 65 units.',26,1,[{id:'aa_damage',rank:2},{id:'aa_auto',rank:1}]);
 researchNode('sniper','priority_intel','Priority intelligence','Snipers acquire rocket troops, flamethrowers and enemy engineers twice as quickly.',24,1,[{id:'sniper_stars',rank:1},{id:'sniper_cooling',rank:1}]);
 researchNode('engineering','blast_shelters','Blast shelters','Finished walls protect nearby guns and friendly soldiers, reducing enemy explosive damage by 25% within 100 units.',24,1,[{id:'wall_hp',rank:2},{id:'field_repair',rank:1}]);
 researchNode('infantry','rapid_replacements','Rapid replacements','Tents below half squad strength send replacements every 2 seconds until the squad recovers.',24,1,[{id:'troop_capacity',rank:1},{id:'troop_hp',rank:2}]);
 researchNode('operations','field_intelligence','Breakthrough intelligence','Beating your previous best intensity grants 20% extra research points for that run.',28,1,[{id:'start_9',rank:1},{id:'research_yield',rank:2}]);
+researchNode('engineering','mine_stock','Mine reserves','Receive one additional emergency minefield drop per wave per rank.',5,3,[{id:'mine_damage',rank:1}]);
+researchNode('engineering','trap_stock','Obstacle reserves','Receive one additional emergency tank trap drop per wave per rank.',5,3,[{id:'trap_hp',rank:1}]);
 for(const node of RESEARCH)node.doctrine=['emergency_reserves','crossfire','cluster_shells','proximity_fuses','priority_intel','blast_shelters','rapid_replacements','field_intelligence'].includes(node.id);
 const researchById=new Map(RESEARCH.map(n=>[n.id,n]));
 function freshProfile(){return {version:1,points:0,totalEarned:0,runs:0,totalKills:0,bestWave:1,ranks:{},mission:0,startWave:1}}
@@ -102,7 +104,7 @@ function buyResearch(id){
   const node=researchById.get(id);if(!node||!researchAllowed()||researchBlock(node)||profile.points<researchPrice(node))return false;
   profile.points-=researchPrice(node);profile.ranks[id]=(profile.ranks[id]||0)+1;saveProfile();renderResearch();return true;
 }
-function buildPrice(type){const base=types[type]?.cost||0,discount=researchRank('global_discount')*.02+researchRank(type==='wall'?'wall_cost':type==='tent'?'tent_cost':type+'_cost')*.05;return Math.max(1,Math.round(base*(1-Math.min(.6,discount))))}
+function buildPrice(type){if(['mine','wall','trap'].includes(type))return 0;const base=types[type]?.cost||0,discount=researchRank('global_discount')*.02+researchRank(type==='wall'?'wall_cost':type==='tent'?'tent_cost':type+'_cost')*.05;return Math.max(1,Math.round(base*(1-Math.min(.6,discount))))}
 function loadingTime(d){return types[d.type].reload*(1-researchRank(d.type+'_reload')*.08)}
 function troopLimit(){return 6+researchRank('troop_capacity')}
 function sniperLockTime(target){return types.sniper.acquireTime*(researchRank('priority_intel')&&['rocket','flamer','engineer'].includes(target?.kind) ? .5 : 1)}
@@ -146,8 +148,9 @@ function researchMapLayout(){
     for(const level of new Set(levels.values())){const group=nodes.filter(n=>levels.get(n.id)===level);group.forEach((node,i)=>{const radius=450+level*195,lane=(i-(group.length-1)/2)*195;positions.set(node.id,{x:centre+axis.x*radius-axis.y*lane,y:centre+axis.y*radius+axis.x*lane,axis,level,branch:branch.id})})}
   });return positions;
 }
-function researchIcon(node){if(node.doctrine)return '\u2726';if(node.id.includes('stars')||node.id==='veteran_corps')return '\u2605';if(node.id.includes('cost')||node.id.includes('discount'))return '$';if(node.id.includes('auto'))return 'AUTO';if(node.id.includes('damage'))return 'DMG';if(node.id.includes('ammo'))return 'MAG';if(node.id.includes('cooling'))return 'COOL';if(node.id.includes('reload'))return 'LOAD';if(node.id.includes('hp')||node.id.includes('health')||node.id.includes('armour'))return 'HP';if(node.id.startsWith('start_'))return node.id.slice(6);if(node.id==='moor')return 'II';if(node.id==='base')return 'III';return {starting_supplies:'BOX',build_speed:'BUILD',wave_supplies:'DROP',crew_speed:'RUN',research_yield:'RP',mine_charges:'MINE',field_repair:'FIX',line_repair:'HEAL',troop_range:'AIM',troop_speed:'RUN',troop_capacity:'TEAM',troop_fire:'FIRE',operation_supplies:'BOX'}[node.id]||'+'}
+function researchIcon(node){if(node.id==='wall_cost'||node.id.endsWith('_stock'))return 'DROP';if(node.doctrine)return '\u2726';if(node.id.includes('stars')||node.id==='veteran_corps')return '\u2605';if(node.id.includes('cost')||node.id.includes('discount'))return '$';if(node.id.includes('auto'))return 'AUTO';if(node.id.includes('damage'))return 'DMG';if(node.id.includes('ammo'))return 'MAG';if(node.id.includes('cooling'))return 'COOL';if(node.id.includes('reload'))return 'LOAD';if(node.id.includes('hp')||node.id.includes('health')||node.id.includes('armour'))return 'HP';if(node.id.startsWith('start_'))return node.id.slice(6);if(node.id==='moor')return 'II';if(node.id==='base')return 'III';return {starting_supplies:'BOX',build_speed:'BUILD',wave_supplies:'DROP',crew_speed:'RUN',research_yield:'RP',mine_charges:'MINE',field_repair:'FIX',line_repair:'HEAL',troop_range:'AIM',troop_speed:'RUN',troop_capacity:'TEAM',troop_fire:'FIRE',operation_supplies:'BOX'}[node.id]||'+'}
 function researchPreview(node,rank){
+  if(node.id==='wall_cost'||node.id.endsWith('_stock'))return (1+rank)+' drops per wave';
   if(node.max===1)return rank?'Unlocked':'Not researched';
   if(node.id.includes('_stars'))return rank+' starting stars';
   if(node.id.includes('_cost'))return rank*5+'% cheaper';

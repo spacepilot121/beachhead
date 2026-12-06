@@ -88,11 +88,18 @@ function effectiveArc(d){return d.arc*(.65+.35*healthFactor(d))}
 function fireInterval(d){return d.rate/(.35+.65*healthFactor(d))}
 function worldPoint(x,y){return {x:480+(x-480)/state.zoom,y:H+(y-H)/state.zoom}}
 function canBuild(){return state.phase==='build'||state.phase==='combat'&&state.intensity==='lull'}
+function emergencyTool(type){return ['mine','wall','trap'].includes(type)}
+function canDeploy(type){return canBuild()||emergencyTool(type)&&state.phase==='combat'}
+function refreshEmergencyDrops(){
+  if(state.dropWave===state.wave)return;
+  state.dropWave=state.wave;state.emergencyDrops={mine:1+researchRank('mine_stock'),wall:1+researchRank('wall_cost'),trap:1+researchRank('trap_stock')};
+}
 function placementError(type,x,y){
-  const s=state,t=types[type];if(!t||!canBuild()||s.paused)return 'Building unavailable';
+  const s=state,t=types[type];if(!t||!canDeploy(type)||s.paused)return 'Building unavailable';
+  if(emergencyTool(type)&&!(s.emergencyDrops[type]>0))return 'No drops left. Resupplied next wave';
   if(type==='aa'&&s.wave<4)return 'Available from intensity 4';
   if(s.money<buildPrice(type))return 'Insufficient supplies';
-  const min=type==='mine'||type==='trap'?Math.max(shoreY(x)+50,100):type==='wall'?beachheadY(x)-150:beachheadY(x)+12;
+  const min=emergencyTool(type)?Math.max(shoreY(x)+50,100):beachheadY(x)+12;
   if(x<s.bounds.left+22||x>s.bounds.right-22||y<min||y>defenceY(x)-20)return 'Outside the building area';
   if(s.structures.some(d=>dist(d,{x,y})<(type==='wall'?31:36))||s.wrecks.some(w=>w.kind==='defence'&&dist(w,{x,y})<38))return 'Leave more space';
   return '';
@@ -114,6 +121,7 @@ function init(){
   state={money:1200,frontIndex:0,frontHistory:[],breached:[],pendingPursuers:[],blood:[],hp:100,wave:1,kills:0,phase:'build',intensity:'setup',intensityLeft:0,surgeBudget:0,structures:[],builders:[],enemies:[],bodies:[],boats:[],wrecks:[],shots:[],particles:[],wakes:[],shells:[],ripples:[],craters:[],fires:[],fieldworks:[],supplyHold:null,selected:null,tool:'mg',angle:-Math.PI/2,t:0,elapsed:0,spawned:0,spawnClock:0,speed:3,paused:false,flash:0,shake:0,uid:0,barrage:3,coast:newCoast(),zoom:W/1760,targetZoom:W/1760,bounds:{left:0,right:W,top:0,width:W,height:H}};
   state.supportCrews=[];state.defenders=[];state.daylight=[1,0,0];
   state.tech={...profile.ranks};state.runNumber=profile.runs+1;state.startWave=state.wave=profile.startWave;state.frontIndex=profile.mission;state.money=1200+researchRank('starting_supplies')*100+researchRank('operation_supplies')*150+(state.wave-1)*80;state.maxLineHp=100+researchRank('line_health')*10;state.hp=state.maxLineHp;state.techOpen=false;state.rewardClaimed=false;
+  refreshEmergencyDrops();
   $('techScreen').classList.add('hidden');$('techTree').textContent='TECH TREE / '+profile.points+' RP';
   terrain=null;scars=null;last=0;expandWorld();state.zoom=state.targetZoom;
   $('end').classList.add('hidden');$('pause').textContent='PAUSE';
@@ -232,7 +240,7 @@ function ui(){
     $('selname').textContent='No defence selected';$('seldesc').textContent='Click a gun to resupply. Blue bars show ammo. Orange bars show heat. Damaged guns fire and traverse more slowly.';
     for(const id of ['upgrade','repair','sell','resupply'])$(id).disabled=true;
   }
-  document.querySelectorAll('[data-tool]').forEach(b=>{const type=b.dataset.tool,t=types[type];b.disabled=!canBuild()&&type!=='select';if(type==='aa'&&s.wave<4)b.disabled=true;const invalid=t&&(!canBuild()||s.paused||s.money<buildPrice(type)||type==='aa'&&s.wave<4||type===s.tool&&mouse.inside&&placementError(type,Math.round(mouse.x/4)*4,Math.round(mouse.y/4)*4));b.classList.toggle('unavailable',!!invalid);if(t&&b.querySelector)b.querySelector('small').textContent=buildPrice(type)+(type==='aa'&&s.wave<4?' / intensity 4':'');b.title=t?(invalid?'Cannot place here. ':'')+t.name+' ('+buildPrice(type)+')': 'Select a defence'});
+  document.querySelectorAll('[data-tool]').forEach(b=>{const type=b.dataset.tool,t=types[type],drop=emergencyTool(type),left=s.emergencyDrops[type]||0,available=canDeploy(type);b.disabled=type!=='select'&&(!available||drop&&!left);if(type==='aa'&&s.wave<4)b.disabled=true;const invalid=t&&(!available||s.paused||drop&&!left||s.money<buildPrice(type)||type==='aa'&&s.wave<4||type===s.tool&&mouse.inside&&placementError(type,Math.round(mouse.x/4)*4,Math.round(mouse.y/4)*4));b.classList.toggle('unavailable',!!invalid);if(t&&b.querySelector)b.querySelector('small').textContent=drop?left+' DROP'+(left===1?'':'S'):buildPrice(type)+(type==='aa'&&s.wave<4?' / intensity 4':'');b.title=t?(invalid?'Cannot place here. ':'')+t.name+(drop?' / '+left+' emergency drops. Resupplied each wave.':' ('+buildPrice(type)+')'): 'Select a defence'});
 }
 function startWave(){
   if(state.paused||state.phase==='over')return;
@@ -250,6 +258,7 @@ function beginSurge(){
 }
 function beginLull(){
   const bonus=150+state.wave*35+researchRank('wave_supplies')*15;state.money+=bonus;state.wave++;state.intensity='lull';state.intensityLeft=BUILD_WINDOW;state.spawnClock=Math.min(state.spawnClock,5);state.angle=-Math.PI/2;state.selected=null;
+  refreshEmergencyDrops();
   state.hp=Math.min(state.maxLineHp||100,state.hp+researchRank('line_repair')*2);
   ageBoats();for(const d of state.structures)if(d.type!=='mine'&&d.hp>0)d.hp=Math.min(d.maxHp,d.hp+d.maxHp*(.12+researchRank('field_repair')*.03));
   expandWorld();$('banner').textContent='PRESSURE EASES / FORTIFY UNDER FIRE';$('subbanner').textContent='+'+bonus+' supplies. Build, upgrade and reload. Reinforcements are still coming.';
@@ -280,20 +289,24 @@ function setTool(tool){
   state.tool=tool;state.selected=null;
   if(types[tool]?.ammo)state.angle=-Math.PI/2;
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
-  message({mg:'Click the grass to place a pillbox.',sniper:'Place a sniper knoll on the grass. Infantry and shoreline boats. Wide arc and deliberate aim.',wall:'Place barriers on the lower beach.',mine:'Place mines on the sand. Three charges per field.',trap:'Place steel tank traps on the beach. Vehicles must divert around them.',arty:'Long range coastal bombardment. Sea targets only. Narrow arc, explosive splash and a close range blind zone.',aa:'Long range air defence. Wide arc; aircraft and descending parachutists only.',tent:'Place a troop tent on the grass.',select:'Click a gun to select and resupply it.'}[tool]);
+  message({mg:'Click the grass to place a pillbox.',sniper:'Place a sniper knoll on the grass. Infantry and shoreline boats. Wide arc and deliberate aim.',wall:'Emergency wall. Deploy instantly during any attack. Restocked each wave.',mine:'Emergency minefield. Deploy instantly during any attack. Restocked each wave.',trap:'Emergency tank traps. Deploy instantly during any attack. Restocked each wave.',arty:'Long range coastal bombardment. Sea targets only. Narrow arc, explosive splash and a close range blind zone.',aa:'Long range air defence. Wide arc; aircraft and descending parachutists only.',tent:'Place a troop tent on the grass.',select:'Click a gun to select and resupply it.'}[tool]);
 }
 function place(x,y){
-  const s=state,type=s.tool,t=types[type];if(!canBuild()||s.paused||!t)return;
+  const s=state,type=s.tool,t=types[type];if(!canDeploy(type)||s.paused||!t)return;
   x=Math.round(x/4)*4;y=Math.round(y/4)*4;
   const error=placementError(type,x,y);if(error){message(error);return}
   if(type==='aa'&&s.wave<4){message('Flak guns become available in wave 4.');return}
   const cost=buildPrice(type);if(s.money<cost){message('Insufficient supplies.');return}
-  const min=type==='mine'||type==='trap'?Math.max(shoreY(x)+50,100):type==='wall'?beachheadY(x)-150:beachheadY(x)+12;
+  const min=emergencyTool(type)?Math.max(shoreY(x)+50,100):beachheadY(x)+12;
   if(x<s.bounds.left+22||x>s.bounds.right-22||y<min||y>defenceY(x)-20){message(type==='mine'||type==='trap'?'Place on the beach or grass.':type==='wall'?'Place walls on the lower beach.':'Place emplacements behind the curved grassy edge.');return}
   if(s.structures.some(d=>dist(d,{x,y})<(type==='wall'?31:36))){message('Leave more space between defences.');return}
   const d={id:++s.uid,type,x:Math.round(x/4)*4,y:Math.round(y/4)*4,angle:s.angle,headAngle:s.angle,level:1,stars:0,combatKills:0,hp:t.hp,maxHp:t.hp,range:t.range||0,minRange:t.minRange||0,aimTargetId:null,aimTime:0,rate:t.rate||0,damage:t.damage||0,arc:t.arc||0,cool:.1,flash:0,charges:3,invested:t.cost,ammo:t.ammo||0,maxAmmo:t.ammo||0,reloadLeft:0,heat:0,overheated:false};
   d.constructing=true;d.buildProgress=0;d.buildTime={mg:7,arty:9,aa:8,sniper:5.5,wall:4,mine:4,trap:3.5,tent:6}[type];d.crewCount=['mg','arty','aa'].includes(type)?3:2;d.ammo=0;d.spawnTimer=1;
   d.invested=cost;applyResearch(d);s.structures.push(d);s.money-=cost;s.selected=d;
+  if(emergencyTool(type)){
+    s.emergencyDrops[type]--;d.emergency=true;d.constructing=false;d.buildProgress=1;d.buildTime=0;d.crewCount=0;
+    particle(d.x,d.y,'dust',5);tone(440,.08,.04,'triangle');message(t.name+' deployed. '+s.emergencyDrops[type]+' drops left this wave.');ui();return;
+  }
   for(let i=0;i<d.crewCount;i++){const side=i-(d.crewCount-1)/2;s.builders.push({id:++s.uid,siteId:d.id,x:clamp(d.x+side*22,state.bounds.left+12,state.bounds.right-12),y:H+20+i*9,workX:d.x+side*22,workY:d.y+24+(i%2)*5,homeX:d.x+side*22,speed:(105+i*7)*(1+researchRank('crew_speed')*.1),mode:'inbound',angle:-Math.PI/2,dustClock:0,workClock:0})}
   tone(220,.05,.05,'triangle');message('Construction crew dispatched for '+t.name.toLowerCase()+'.');ui();
 }
