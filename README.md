@@ -1,5 +1,7 @@
 # Beachhead: Last Light
 
+**Play in your browser:** https://spacepilot121.github.io/beachhead/
+
 A playable coastal defence prototype for PC. Open `index.html` in a modern desktop browser, or double click `Play-Beachhead.cmd` on Windows. There is no installation and no external dependency.
 
 ## Playing
